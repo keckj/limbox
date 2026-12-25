@@ -14,6 +14,7 @@ LIMBOX_INLINE double exp(double x) { return ::exp(x); }
 LIMBOX_INLINE double log(double x) { return ::log(x); }
 LIMBOX_INLINE double sqrt(double x) { return ::sqrt(x); }
 LIMBOX_INLINE double atan2(double y, double x) { return ::atan2(y, x); }
+LIMBOX_INLINE double hypot(double x, double y) { return ::hypot(x, y); }
 LIMBOX_INLINE void sincos(double x, double& s, double& c) {
     s = ::sin(x);
     c = ::cos(x);
@@ -78,6 +79,29 @@ LIMBOX_INLINE Complex<T> cos(const Complex<T>& z) {
     sinhcosh(z.im, sh, ch);
     const T im = s * sh;
     return {c * ch, T(0.0) - im};
+}
+template <class T>
+LIMBOX_INLINE Complex<T> conj(const Complex<T>& a) {
+    return {a.re, T(0.0) - a.im};
+}
+template <class T>
+LIMBOX_INLINE T abs(const Complex<T>& a) {
+    return hypot(a.re, a.im);
+}
+template <class T>
+LIMBOX_INLINE T arg(const Complex<T>& a) {
+    return atan2(a.im, a.re);
+}
+// Principal square root, computed so that no cancellation occurs.
+template <class T>
+LIMBOX_INLINE Complex<T> sqrt(const Complex<T>& z) {
+    const T zero(0.0);
+    if (z.re == zero && z.im == zero) return {zero, z.im};
+    const T t = sqrt((hypot(z.re, z.im) + (z.re < zero ? zero - z.re : z.re)) * T(0.5));
+    const T other = z.im / (t + t);
+    if (!(z.re < zero)) return {t, other};
+    if (z.im < zero) return {zero - other, zero - t};
+    return {other, t};
 }
 // Principal branch.
 template <class T>

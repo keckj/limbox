@@ -8,48 +8,64 @@
 
 namespace limbox {
 
-template <int N>
-LIMBOX_INLINE Float<N> add(const Float<N>& a, const Float<N>& b, Round rnd = Round::Nearest) {
+namespace detail {
+
+// a + b rounded once to N <= M limbs.
+template <int N, int M>
+LIMBOX_INLINE Float<N> add_rounded(const Float<M>& a, const Float<M>& b, Round rnd) {
+    static_assert(N <= M, "add_rounded cannot widen");
     if (!a.is_regular() || !b.is_regular()) {
         if (a.is_nan() || b.is_nan()) return Float<N>::nan();
-        if (a.is_inf()) return (b.is_inf() && a.neg != b.neg) ? Float<N>::nan() : a;
-        if (b.is_inf()) return b;
+        if (a.is_inf()) {
+            if (b.is_inf() && a.neg != b.neg) return Float<N>::nan();
+            return Float<N>::inf(a.neg != 0);
+        }
+        if (b.is_inf()) return Float<N>::inf(b.neg != 0);
         if (a.is_zero() && b.is_zero()) {
             const bool negative = rnd == Round::Down ? (a.neg || b.neg) : (a.neg && b.neg);
             return Float<N>::zero(negative);
         }
-        return a.is_zero() ? b : a;
+        const Float<M>& other = a.is_zero() ? b : a;
+        if constexpr (N == M) return other;
+        else return convert<N, M>(other, rnd);
     }
     const bool swap = cmpabs(a, b) < 0;
-    const Float<N>& hi = swap ? b : a;
-    const Float<N>& lo = swap ? a : b;
+    const Float<M>& hi = swap ? b : a;
+    const Float<M>& lo = swap ? a : b;
 
     // One guard limb below the mantissas.
-    uint32_t x[N + 1], y[N + 1];
+    uint32_t x[M + 1], y[M + 1];
     x[0] = 0;
     y[0] = 0;
-    detail::copy_n<N>(x + 1, hi.d);
-    detail::copy_n<N>(y + 1, lo.d);
-    const bool sticky = detail::shr_n<N + 1>(y, static_cast<int64_t>(hi.exp) - lo.exp);
+    copy_n<M>(x + 1, hi.d);
+    copy_n<M>(y + 1, lo.d);
+    const bool sticky = shr_n<M + 1>(y, static_cast<int64_t>(hi.exp) - lo.exp);
     int64_t e = hi.exp;
     bool s = sticky;
 
     if (hi.neg == lo.neg) {
-        if (detail::add_n<N + 1>(x, x, y)) {
-            s = detail::shr_n<N + 1>(x, 1) || s;
-            x[N] |= 0x80000000u;
+        if (add_n<M + 1>(x, x, y)) {
+            s = shr_n<M + 1>(x, 1) || s;
+            x[M] |= 0x80000000u;
             ++e;
         }
     } else {
-        detail::sub_n<N + 1>(x, x, y);
+        sub_n<M + 1>(x, x, y);
         // The dropped bits of y make the exact result slightly smaller.
-        if (sticky) detail::sub_1<N + 1>(x, 1u);
-        const int lz = detail::clz_n<N + 1>(x);
-        if (lz == 32 * (N + 1)) return Float<N>::zero(rnd == Round::Down);
-        detail::shl_n<N + 1>(x, lz);
+        if (sticky) sub_1<M + 1>(x, 1u);
+        const int lz = clz_n<M + 1>(x);
+        if (lz == 32 * (M + 1)) return Float<N>::zero(rnd == Round::Down);
+        shl_n<M + 1>(x, lz);
         e -= lz;
     }
-    return detail::round_pack<N, N + 1>(hi.neg != 0, e, x, s, rnd);
+    return round_pack<N, M + 1>(hi.neg != 0, e, x, s, rnd);
+}
+
+}  // namespace detail
+
+template <int N>
+LIMBOX_INLINE Float<N> add(const Float<N>& a, const Float<N>& b, Round rnd = Round::Nearest) {
+    return detail::add_rounded<N, N>(a, b, rnd);
 }
 
 template <int N>
@@ -114,6 +130,32 @@ LIMBOX_NOINLINE Float<N> div(const Float<N>& a, const Float<N>& b, Round rnd = R
     detail::shl_n<N + 2>(q, lz);
     const int64_t e = static_cast<int64_t>(a.exp) - b.exp + 32 - lz;
     return detail::round_pack<N, N + 2>(negative, e, q, sticky, rnd);
+}
+
+// a * b + c, correctly rounded: the product is kept exact.
+template <int N>
+LIMBOX_NOINLINE Float<N> fma(const Float<N>& a, const Float<N>& b, const Float<N>& c, Round rnd = Round::Nearest) {
+    // A zero, infinite or NaN factor gives an exact product.
+    if (!a.is_regular() || !b.is_regular()) return add(mul(a, b), c, rnd);
+    if (c.is_nan() || c.is_inf()) return c;
+    if (c.is_zero()) return mul(a, b, rnd);
+
+    Float<2 * N> p = Float<2 * N>::special(Kind::Finite, (a.neg ^ b.neg) != 0);
+    detail::mul_nm<N, N>(p.d, a.d, b.d);
+    // The exponent may leave the range here, add_rounded brings it back.
+    int64_t e = static_cast<int64_t>(a.exp) + b.exp;
+    if (!(p.d[2 * N - 1] >> 31)) {
+        detail::shl_n<2 * N>(p.d, 1);
+        --e;
+    }
+    p.exp = static_cast<int32_t>(e);
+    return detail::add_rounded<N, 2 * N>(p, Float<2 * N>(c), rnd);
+}
+
+// a * b - c, correctly rounded.
+template <int N>
+LIMBOX_INLINE Float<N> fms(const Float<N>& a, const Float<N>& b, const Float<N>& c, Round rnd = Round::Nearest) {
+    return fma(a, b, neg(c), rnd);
 }
 
 // x * k, correctly rounded, much cheaper than a full product.
@@ -246,6 +288,154 @@ LIMBOX_NOINLINE Float<N> sqrt(const Float<N>& a, Round rnd = Round::Nearest) {
     }
     const bool sticky = !detail::is_zero_n<W>(diff);
     return detail::round_pack<N, M>(false, e / 2, s, sticky, rnd);
+}
+
+template <int N>
+LIMBOX_NOINLINE Float<N> cbrt(const Float<N>& a, Round rnd = Round::Nearest) {
+    if (!a.is_regular()) return a;
+
+    // Integer cube root s of X, with s on M limbs and X on 3 M limbs.
+    constexpr int M = N + 1;
+    uint32_t X[3 * M];
+    detail::zero_n<3 * M>(X);
+    detail::copy_n<N>(X + 3 * M - N, a.d);
+    int64_t e = a.exp;
+    const int down = static_cast<int>(((-e) % 3 + 3) % 3);
+    detail::shr_n<3 * M>(X, down);
+    e += down;
+
+    // w = X / 2^(96 M), in [1/8, 1).
+    Float<M> w = Float<M>::special(Kind::Finite, false);
+    detail::copy_n<M>(w.d, X + 2 * M);
+    w.exp = 0;
+    const int lz = detail::clz_n<M>(w.d);
+    detail::shl_n<M>(w.d, lz);
+    w.exp = -lz;
+    // Newton iterations on y^3 = w.
+    Float<M> y(std::cbrt(to_double(w)));
+    for (int bits = 48; bits < 32 * M; bits = 2 * bits - 2) {
+        y = div_u32(add(mul_2exp(y, 1), div(w, sqr(y))), 3u);
+    }
+
+    uint32_t s[M];
+    if (y.exp > 0) {
+        LIMBOX_UNROLL
+        for (int i = 0; i < M; ++i) s[i] = 0xffffffffu;
+    } else {
+        detail::copy_n<M>(s, y.d);
+    }
+
+    // Exact correction so that 0 <= X - s^3 < 3 s^2 + 3 s + 1.
+    constexpr int W = 3 * M + 1;
+    uint32_t diff[W], step[W], square[2 * M], cube[3 * M];
+    auto cube_of_s = [&]() {
+        detail::sqr_n<M>(square, s);
+        detail::mul_nm<2 * M, M>(cube, square, s);
+    };
+    auto next_step = [&]() {
+        uint32_t t[W];
+        detail::sqr_n<M>(square, s);
+        detail::zero_n<W>(step);
+        detail::copy_n<2 * M>(step, square);
+        detail::zero_n<W>(t);
+        detail::copy_n<M>(t, s);
+        detail::add_n<W>(step, step, t);
+        detail::copy_n<W>(t, step);
+        detail::shl_n<W>(t, 1);
+        detail::add_n<W>(step, step, t);
+        detail::add_1<W>(step, 1u);
+    };
+    cube_of_s();
+    detail::copy_n<3 * M>(diff, X);
+    diff[3 * M] = 0;
+    uint32_t wide[W];
+    detail::copy_n<3 * M>(wide, cube);
+    wide[3 * M] = 0;
+    detail::sub_n<W>(diff, diff, wide);
+    while (diff[3 * M] >> 31) {
+        detail::sub_1<M>(s, 1u);
+        next_step();
+        detail::add_n<W>(diff, diff, step);
+    }
+    for (;;) {
+        next_step();
+        if (detail::cmp_n<W>(diff, step) < 0) break;
+        detail::sub_n<W>(diff, diff, step);
+        detail::add_1<M>(s, 1u);
+    }
+    const bool sticky = !detail::is_zero_n<W>(diff);
+    return detail::round_pack<N, M>(a.neg != 0, e / 3, s, sticky, rnd);
+}
+
+// Integer rounding, exact like mpfr_floor, mpfr_ceil, mpfr_round and friends.
+template <int N>
+LIMBOX_INLINE Float<N> floor(const Float<N>& x) {
+    const Float<N> t = trunc(x);
+    if (x.neg && x.is_regular() && t != x) return sub(t, Float<N>::one());
+    return t;
+}
+
+template <int N>
+LIMBOX_INLINE Float<N> ceil(const Float<N>& x) {
+    const Float<N> t = trunc(x);
+    if (!x.neg && x.is_regular() && t != x) return add(t, Float<N>::one());
+    return t;
+}
+
+// To the nearest integer, halfway cases away from zero.
+template <int N>
+LIMBOX_INLINE Float<N> round(const Float<N>& x) {
+    const Float<N> t = trunc(x);
+    if (!x.is_regular() || t == x) return t;
+    Float<N> one = Float<N>::one();
+    one.neg = x.neg;
+    const Float<N> part = abs(sub(x, t));
+    return cmp(part, mul_2exp(Float<N>::one(), -1)) >= 0 ? add(t, one) : t;
+}
+
+// To the nearest integer, halfway cases to even.
+template <int N>
+LIMBOX_INLINE Float<N> roundeven(const Float<N>& x) {
+    const Float<N> t = trunc(x);
+    if (!x.is_regular() || t == x) return t;
+    Float<N> one = Float<N>::one();
+    one.neg = x.neg;
+    const int c = cmp(abs(sub(x, t)), mul_2exp(Float<N>::one(), -1));
+    const bool odd = trunc(mul_2exp(t, -1)) != mul_2exp(t, -1);
+    return c > 0 || (c == 0 && odd) ? add(t, one) : t;
+}
+
+// x - trunc(x), with the sign of x.
+template <int N>
+LIMBOX_INLINE Float<N> frac(const Float<N>& x) {
+    if (x.is_nan()) return x;
+    if (!x.is_regular()) return Float<N>::zero(x.neg != 0);
+    Float<N> r = sub(x, trunc(x));
+    r.neg = x.neg;
+    return r;
+}
+
+// Like mpfr_min and mpfr_max: a NaN loses, and -0 is below +0.
+template <int N>
+LIMBOX_INLINE Float<N> fmin(const Float<N>& a, const Float<N>& b) {
+    if (a.is_nan()) return b;
+    if (b.is_nan()) return a;
+    if (a.is_zero() && b.is_zero()) return a.neg ? a : b;
+    return cmp(a, b) <= 0 ? a : b;
+}
+
+template <int N>
+LIMBOX_INLINE Float<N> fmax(const Float<N>& a, const Float<N>& b) {
+    if (a.is_nan()) return b;
+    if (b.is_nan()) return a;
+    if (a.is_zero() && b.is_zero()) return a.neg ? b : a;
+    return cmp(a, b) >= 0 ? a : b;
+}
+
+template <int N>
+LIMBOX_INLINE Float<N> copysign(Float<N> x, const Float<N>& y) {
+    x.neg = y.neg;
+    return x;
 }
 
 template <int N>

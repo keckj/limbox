@@ -21,10 +21,12 @@ namespace detail {
 inline constexpr uint32_t pi_host[] = {LIMBOX_pi_LIMBS};
 inline constexpr uint32_t two_over_pi_host[] = {LIMBOX_two_over_pi_LIMBS};
 inline constexpr uint32_t ln2_host[] = {LIMBOX_ln2_LIMBS};
+inline constexpr uint32_t ln10_host[] = {LIMBOX_ln10_LIMBS};
 #if defined(__CUDACC__)
 static __constant__ uint32_t pi_device[] = {LIMBOX_pi_LIMBS};
 static __constant__ uint32_t two_over_pi_device[] = {LIMBOX_two_over_pi_LIMBS};
 static __constant__ uint32_t ln2_device[] = {LIMBOX_ln2_LIMBS};
+static __constant__ uint32_t ln10_device[] = {LIMBOX_ln10_LIMBS};
 #endif
 
 template <int N>
@@ -54,6 +56,11 @@ LIMBOX_INLINE Float<N> const_two_over_pi(Round rnd = Round::Nearest) {
 template <int N>
 LIMBOX_INLINE Float<N> const_ln2(Round rnd = Round::Nearest) {
     return detail::from_table<N>(LIMBOX_TABLE(ln2), detail::ln2_exp, rnd);
+}
+
+template <int N>
+LIMBOX_INLINE Float<N> const_ln10(Round rnd = Round::Nearest) {
+    return detail::from_table<N>(LIMBOX_TABLE(ln10), detail::ln10_exp, rnd);
 }
 
 #undef LIMBOX_TABLE
@@ -117,36 +124,59 @@ LIMBOX_INLINE Float<W> expm1_w(const Float<W>& x) {
     return sub(exp_w(x), Float<W>::one());
 }
 
-// Natural logarithm of a finite positive number: 2 atanh((m - 1) / (m + 1)).
+// atanh(z) = z + z^3 / 3 + z^5 / 5 + ..., for |z| below about 0.3.
 template <int W>
-LIMBOX_NOINLINE Float<W> log_w(const Float<W>& x) {
-    if (x.is_nan()) return x;
-    if (x.is_zero()) return Float<W>::inf(true);
-    if (x.neg) return Float<W>::nan();
-    if (x.is_inf()) return x;
+LIMBOX_NOINLINE Float<W> atanh_series(const Float<W>& z) {
+    Float<W> sum = z;
+    if (!z.is_regular()) return sum;
+    const Float<W> z2 = sqr(z);
+    Float<W> p = z;
+    for (uint32_t i = 3;; i += 2) {
+        p = mul(p, z2);
+        const Float<W> term = div_u32(p, i);
+        if (!term.is_regular() || term.exp < sum.exp - 32 * W) break;
+        sum = add(sum, term);
+    }
+    return sum;
+}
+
+// x = m 2^e with m in [sqrt(1/2), sqrt(2)): returns log(m) = 2 atanh((m - 1) / (m + 1)).
+// x must be finite and positive.
+template <int W>
+LIMBOX_NOINLINE Float<W> log_reduced(const Float<W>& x, long long& e) {
     Float<W> m = x;
-    long long e = x.exp;
+    e = x.exp;
     m.exp = 0;
     if (m.d[W - 1] < 0xb504f334u) {  // sqrt(1/2)
         m.exp = 1;
         --e;
     }
     const Float<W> one = Float<W>::one();
-    const Float<W> z = div(sub(m, one), add(m, one));
-    Float<W> sum = z;
-    if (z.is_regular()) {
-        const Float<W> z2 = sqr(z);
-        Float<W> p = z;
-        for (uint32_t i = 3;; i += 2) {
-            p = mul(p, z2);
-            const Float<W> term = div_u32(p, i);
-            if (!term.is_regular() || term.exp < sum.exp - 32 * W) break;
-            sum = add(sum, term);
-        }
-        sum = mul_2exp(sum, 1);
+    return mul_2exp(atanh_series(div(sub(m, one), add(m, one))), 1);
+}
+
+// Natural logarithm, with the special values of log.
+template <int W>
+LIMBOX_INLINE Float<W> log_w(const Float<W>& x) {
+    if (x.is_nan()) return x;
+    if (x.is_zero()) return Float<W>::inf(true);
+    if (x.neg) return Float<W>::nan();
+    if (x.is_inf()) return x;
+    long long e = 0;
+    const Float<W> l = log_reduced(x, e);
+    if (e == 0) return l;
+    return add(l, mul(const_ln2<W>(), Float<W>(e)));
+}
+
+// log(1 + t) for t > -1, accurate for small t.
+template <int W>
+LIMBOX_INLINE Float<W> log1p_w(const Float<W>& t) {
+    if (!t.is_regular()) return t;
+    if (t.exp <= -1) {
+        const Float<W> two = mul_2exp(Float<W>::one(), 1);
+        return mul_2exp(atanh_series(div(t, add(t, two))), 1);
     }
-    if (e == 0) return sum;
-    return add(sum, mul(const_ln2<W>(), Float<W>(e)));
+    return log_w(add(Float<W>::one(), t));
 }
 
 // x - k pi / 2 with |result| <= pi / 4, evaluated with R limbs.
@@ -183,7 +213,8 @@ LIMBOX_NOINLINE void sincos_w(const Float<W>& x, Float<W>& s, Float<W>& c) {
             t = Float<W>(r);
         } else {
             // x is very close to a multiple of pi / 2.
-            t = Float<W>(reduce_half_pi(Float<2 * W + 1>(x), k));
+            constexpr int wide = 2 * W + 1 < constant_limbs ? 2 * W + 1 : constant_limbs - 1;
+            t = Float<W>(reduce_half_pi(Float<wide>(x), k));
         }
     }
     Float<W> sn = t;
@@ -264,19 +295,23 @@ LIMBOX_INLINE Float<N> round_near(const Float<M>& x, int64_t exp, bool above, Ro
 }
 
 // Rounds a working precision result times 2^k, only once even when the scaled
-// value underflows. A value closer than 2^-40 ulp to an N limb number is taken
-// to be that number, so that exact results (hypot(3, 4), pow(2, 3), ...) stay
-// exact in the directed modes. An infinity means overflow.
+// value underflows. An infinity means overflow.
+// `exact_cases` is for the functions that can hit a representable number
+// (hypot(3, 4), pow(2, 3), ...): a value closer than 2^-40 ulp to an N limb
+// number is then taken to be that number, so that it stays exact in the
+// directed modes. Transcendental results must not be snapped that way.
 template <int N>
-LIMBOX_INLINE Float<N> finish_scaled(const LIMBOX_W& r, int64_t k, Round rnd) {
+LIMBOX_INLINE Float<N> finish_scaled(const LIMBOX_W& r, int64_t k, Round rnd, bool exact_cases = false) {
     if (r.is_inf()) return overflow<N>(r.neg != 0, rnd);
     if (!r.is_regular()) return Float<N>::special(r.kind, r.neg != 0);
     constexpr int G = LIMBOX_GUARD_LIMBS;
     if constexpr (G >= 2) {
         // The guard limbs are r.d[0 .. G - 1], r.d[G - 1] being the first one.
-        const bool zeros = r.d[G - 1] == 0u && r.d[G - 2] < 0x01000000u;
-        const bool ones = r.d[G - 1] == 0xffffffffu && r.d[G - 2] > 0xfeffffffu;
-        if (zeros || ones) return mul_2exp(Float<N>(r, Round::Nearest), k, rnd);
+        if (exact_cases) {
+            const bool zeros = r.d[G - 1] == 0u && r.d[G - 2] < 0x01000000u;
+            const bool ones = r.d[G - 1] == 0xffffffffu && r.d[G - 2] > 0xfeffffffu;
+            if (zeros || ones) return mul_2exp(Float<N>(r, Round::Nearest), k, rnd);
+        }
     }
     return round_pack<N, N + G>(r.neg != 0, r.exp + k, r.d, false, rnd);
 }
@@ -294,7 +329,7 @@ LIMBOX_INLINE bool is_tiny(const Float<N>& x) {
 
 // sign * exp(t), rounded once.
 template <int N, int M>
-LIMBOX_INLINE Float<N> exp_round(const Float<M>& t, bool negative, Round rnd) {
+LIMBOX_INLINE Float<N> exp_round(const Float<M>& t, bool negative, Round rnd, bool exact_cases = false) {
     if (t.is_nan()) return Float<N>::nan();
     if (t.is_zero()) return negative ? neg(Float<N>::one()) : Float<N>::one();
     if (t.is_inf() || t.exp > 30) {
@@ -314,7 +349,7 @@ LIMBOX_INLINE Float<N> exp_round(const Float<M>& t, bool negative, Round rnd) {
     int64_t k = 0;
     LIMBOX_W m(add(Float<M>::one(), exp_split(t, k)));
     if (negative) m = neg(m);
-    return finish_scaled<N>(m, k, rnd);
+    return finish_scaled<N>(m, k, rnd, exact_cases);
 }
 
 }  // namespace detail
@@ -484,7 +519,7 @@ LIMBOX_NOINLINE Float<N> hypot(const Float<N>& x, const Float<N>& y, Round rnd =
     // Scaled so that the squares cannot overflow.
     const LIMBOX_W a = mul_2exp(LIMBOX_W(hi), -static_cast<int64_t>(hi.exp));
     const LIMBOX_W b = mul_2exp(LIMBOX_W(lo), -static_cast<int64_t>(hi.exp));
-    return mul_2exp(detail::finish<N>(sqrt(add(sqr(a), sqr(b))), rnd), hi.exp, rnd);
+    return mul_2exp(detail::finish_scaled<N>(sqrt(add(sqr(a), sqr(b))), 0, rnd, true), hi.exp, rnd);
 }
 
 // x^n by repeated squaring, with the exponent kept apart so that nothing can
@@ -521,7 +556,7 @@ LIMBOX_NOINLINE Float<N> pow_int(const Float<N>& x, int n, Round rnd = Round::Ne
         result_exp = -result_exp;
     }
     if (negative) result = neg(result);
-    return detail::finish_scaled<N>(result, result_exp, rnd);
+    return detail::finish_scaled<N>(result, result_exp, rnd, true);
 }
 
 // x^y with the special values of MPFR.
@@ -544,7 +579,163 @@ LIMBOX_NOINLINE Float<N> pow(const Float<N>& x, const Float<N>& y, Round rnd = R
     // One more limb: |t| can reach 2^30, which costs as many bits.
     using R = Float<N + LIMBOX_GUARD_LIMBS + 1>;
     const R t = mul(R(y), detail::log_w(abs(R(x))));
-    return detail::exp_round<N>(t, negative, rnd);
+    return detail::exp_round<N>(t, negative, rnd, true);
+}
+
+template <int N>
+LIMBOX_NOINLINE Float<N> exp2(const Float<N>& x, Round rnd = Round::Nearest) {
+    if (x.is_nan()) return x;
+    if (x.is_inf()) return x.neg ? Float<N>::zero() : x;
+    if (x.is_zero()) return Float<N>::one();
+    if (x.exp > 31) {
+        // Far outside the range: any value of the right sign does.
+        const Float<N> far = mul_2exp(Float<N>::one(), 40);
+        return detail::exp_round<N>(x.neg ? neg(far) : far, false, rnd);
+    }
+    // 1 + x log(2) with x log(2) far below the last bit.
+    if (x.exp <= -32 * N - 2) return detail::round_near<N>(Float<N>::one(), 1, !x.neg, rnd);
+    const LIMBOX_W xw(x);
+    const LIMBOX_W half = mul_2exp(LIMBOX_W::one(), -1);
+    const long long k = to_int64(add(xw, x.neg ? neg(half) : half));
+    const LIMBOX_W f = sub(xw, LIMBOX_W(k));
+    LIMBOX_W m = LIMBOX_W::one();
+    if (!f.is_zero()) m = add(m, detail::expm1_series(mul(f, const_ln2<N + LIMBOX_GUARD_LIMBS>())));
+    return detail::finish_scaled<N>(m, k, rnd);
+}
+
+template <int N>
+LIMBOX_NOINLINE Float<N> exp10(const Float<N>& x, Round rnd = Round::Nearest) {
+    if (x.is_nan()) return x;
+    if (x.is_inf()) return x.neg ? Float<N>::zero() : x;
+    if (x.is_zero()) return Float<N>::one();
+    if (x.exp <= -32 * N - 4) return detail::round_near<N>(Float<N>::one(), 1, !x.neg, rnd);
+    using R = Float<N + LIMBOX_GUARD_LIMBS + 1>;
+    R t = mul(R(x), const_ln10<N + LIMBOX_GUARD_LIMBS + 1>());
+    // Far outside the range: any value of the right sign does.
+    if (x.exp > 30) t = x.neg ? neg(mul_2exp(R::one(), 40)) : mul_2exp(R::one(), 40);
+    // 10^n is exact for small integers n >= 0.
+    return detail::exp_round<N>(t, false, rnd, !x.neg && trunc(x) == x);
+}
+
+template <int N>
+LIMBOX_NOINLINE Float<N> log2(const Float<N>& x, Round rnd = Round::Nearest) {
+    if (x.is_nan()) return x;
+    if (x.is_zero()) return Float<N>::inf(true);
+    if (x.neg) return Float<N>::nan();
+    if (x.is_inf()) return x;
+    long long e = 0;
+    const LIMBOX_W l = detail::log_reduced(LIMBOX_W(x), e);
+    const LIMBOX_W r = add(div(l, const_ln2<N + LIMBOX_GUARD_LIMBS>()), LIMBOX_W(e));
+    return detail::finish<N>(r, rnd);
+}
+
+template <int N>
+LIMBOX_NOINLINE Float<N> log10(const Float<N>& x, Round rnd = Round::Nearest) {
+    if (x.is_nan()) return x;
+    if (x.is_zero()) return Float<N>::inf(true);
+    if (x.neg) return Float<N>::nan();
+    if (x.is_inf()) return x;
+    const LIMBOX_W r = div(detail::log_w(LIMBOX_W(x)), const_ln10<N + LIMBOX_GUARD_LIMBS>());
+    return detail::finish_scaled<N>(r, 0, rnd, true);
+}
+
+template <int N>
+LIMBOX_NOINLINE Float<N> log1p(const Float<N>& x, Round rnd = Round::Nearest) {
+    if (x.is_zero() || x.is_nan()) return x;
+    if (x.is_inf()) return x.neg ? Float<N>::nan() : x;
+    if (x.neg) {
+        const int c = cmpabs(x, Float<N>::one());
+        if (c == 0) return Float<N>::inf(true);
+        if (c > 0) return Float<N>::nan();
+    }
+    // x - x^2 / 2: below x in magnitude for x > 0, above for x < 0.
+    if (x.exp <= -32 * N - 2) return detail::round_near<N>(x, x.exp, x.neg != 0, rnd);
+    return detail::finish<N>(detail::log1p_w(LIMBOX_W(x)), rnd);
+}
+
+template <int N>
+LIMBOX_NOINLINE Float<N> tanh(const Float<N>& x, Round rnd = Round::Nearest) {
+    if (x.is_zero() || x.is_nan()) return x;
+    Float<N> one = Float<N>::one();
+    one.neg = x.neg;
+    if (x.is_inf()) return one;
+    if (detail::is_tiny(x)) return detail::round_near<N>(x, x.exp, false, rnd);
+    // 1 - tanh(|x|) is below every bit of the result.
+    if (x.exp > 3 && std::fabs(to_double(x)) > 12.0 * N + 2.0) return detail::round_near<N>(one, 1, false, rnd);
+    const LIMBOX_W y = detail::expm1_w(mul_2exp(abs(LIMBOX_W(x)), 1));
+    LIMBOX_W r = div(y, add(y, mul_2exp(LIMBOX_W::one(), 1)));
+    r.neg = x.neg;
+    return detail::finish<N>(r, rnd);
+}
+
+template <int N>
+LIMBOX_NOINLINE Float<N> asin(const Float<N>& x, Round rnd = Round::Nearest) {
+    if (x.is_zero() || x.is_nan()) return x;
+    if (x.is_inf() || cmpabs(x, Float<N>::one()) > 0) return Float<N>::nan();
+    if (detail::is_tiny(x)) return detail::round_near<N>(x, x.exp, true, rnd);
+    const LIMBOX_W xw(x);
+    const LIMBOX_W one = LIMBOX_W::one();
+    const LIMBOX_W c = sqrt(mul(sub(one, xw), add(one, xw)));
+    return detail::finish<N>(detail::atan2_w(xw, c), rnd);
+}
+
+template <int N>
+LIMBOX_NOINLINE Float<N> acos(const Float<N>& x, Round rnd = Round::Nearest) {
+    if (x.is_nan()) return x;
+    if (x.is_inf() || cmpabs(x, Float<N>::one()) > 0) return Float<N>::nan();
+    if (x == Float<N>::one()) return Float<N>::zero();
+    const LIMBOX_W xw(x);
+    const LIMBOX_W one = LIMBOX_W::one();
+    const LIMBOX_W s = sqrt(mul(sub(one, xw), add(one, xw)));
+    return detail::finish<N>(detail::atan2_w(s, xw), rnd);
+}
+
+template <int N>
+LIMBOX_NOINLINE Float<N> asinh(const Float<N>& x, Round rnd = Round::Nearest) {
+    if (!x.is_regular()) return x;
+    if (detail::is_tiny(x)) return detail::round_near<N>(x, x.exp, false, rnd);
+    const LIMBOX_W a = abs(LIMBOX_W(x));
+    const LIMBOX_W one = LIMBOX_W::one();
+    LIMBOX_W r;
+    if (x.exp > 16 * N + 40) {
+        // log(2 |x|), the next term is 1 / (4 x^2).
+        r = add(detail::log_w(a), const_ln2<N + LIMBOX_GUARD_LIMBS>());
+    } else {
+        const LIMBOX_W a2 = sqr(a);
+        r = detail::log1p_w(add(a, div(a2, add(one, sqrt(add(one, a2))))));
+    }
+    r.neg = x.neg;
+    return detail::finish<N>(r, rnd);
+}
+
+template <int N>
+LIMBOX_NOINLINE Float<N> acosh(const Float<N>& x, Round rnd = Round::Nearest) {
+    if (x.is_nan()) return x;
+    if (x.neg || x.is_zero() || (x.is_finite() && cmpabs(x, Float<N>::one()) < 0)) return Float<N>::nan();
+    if (x.is_inf()) return x;
+    if (x == Float<N>::one()) return Float<N>::zero();
+    const LIMBOX_W a(x);
+    LIMBOX_W r;
+    if (x.exp > 16 * N + 40) {
+        r = add(detail::log_w(a), const_ln2<N + LIMBOX_GUARD_LIMBS>());
+    } else {
+        const LIMBOX_W t = sub(a, LIMBOX_W::one());
+        r = detail::log1p_w(add(t, sqrt(mul(t, add(t, mul_2exp(LIMBOX_W::one(), 1))))));
+    }
+    return detail::finish<N>(r, rnd);
+}
+
+template <int N>
+LIMBOX_NOINLINE Float<N> atanh(const Float<N>& x, Round rnd = Round::Nearest) {
+    if (x.is_zero() || x.is_nan()) return x;
+    const int c = x.is_inf() ? 1 : cmpabs(x, Float<N>::one());
+    if (c > 0) return Float<N>::nan();
+    if (c == 0) return Float<N>::inf(x.neg != 0);
+    if (detail::is_tiny(x)) return detail::round_near<N>(x, x.exp, true, rnd);
+    const LIMBOX_W a = abs(LIMBOX_W(x));
+    LIMBOX_W r = mul_2exp(detail::log1p_w(div(mul_2exp(a, 1), sub(LIMBOX_W::one(), a))), -1);
+    r.neg = x.neg;
+    return detail::finish<N>(r, rnd);
 }
 
 #undef LIMBOX_W

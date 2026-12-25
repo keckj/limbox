@@ -27,12 +27,16 @@ __global__ void kernel(double* out) {
 - `limbox::Float<N>`: `32 N` bits of mantissa and a 32 bit exponent, with the
   MPFR conventions (mantissa in [0.5, 1), signed zeros, infinities, NaN).
 - Rounding modes `Nearest`, `TowardZero`, `Up`, `Down`, `Away`.
-- `add`, `sub`, `mul`, `sqr`, `div`, `sqrt`, `mul_u32`, `div_u32`: correctly
-  rounded.
-- `exp`, `expm1`, `log`, `sin`, `cos`, `tan`, `sincos`, `sinh`, `cosh`,
-  `sinhcosh`, `atan`, `atan2`, `hypot`, `pow`, `pow_int`; constants pi, 2/pi,
-  ln 2.
-- `limbox::Complex<T>` over `Float<N>` or `double` (`limbox/complex.hpp`).
+- `add`, `sub`, `mul`, `sqr`, `div`, `sqrt`, `cbrt`, `fma`, `fms`, `mul_u32`,
+  `div_u32`: correctly rounded.
+- `floor`, `ceil`, `round`, `roundeven`, `trunc`, `frac`, `fmin`, `fmax`,
+  `copysign`, `mul_2exp`: exact.
+- `exp`, `expm1`, `exp2`, `exp10`, `log`, `log1p`, `log2`, `log10`, `sin`,
+  `cos`, `tan`, `sincos`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`,
+  `tanh`, `sinhcosh`, `asinh`, `acosh`, `atanh`, `hypot`, `pow`, `pow_int`;
+  constants pi, 2/pi, ln 2, ln 10.
+- `limbox::Complex<T>` over `Float<N>` or `double` (`limbox/complex.hpp`):
+  arithmetic, `norm`, `abs`, `arg`, `conj`, `sqrt`, `exp`, `log`, `sin`, `cos`.
 - Decimal input and output on the host (`limbox/io.hpp`).
 
 Operators (`+ - * /`, comparisons) round to nearest. The named functions take
@@ -46,11 +50,16 @@ auto z = limbox::div(x, y, limbox::Round::Down);
 
 - Elementary functions are evaluated with 64 extra bits and rounded once. They
   are not proven correctly rounded: in rare hard cases the error can reach
-  about half an ulp in `Nearest`, and in directed modes a result whose exact
-  value is within 2^-40 ulp of a representable number can be one ulp off.
+  about half an ulp in `Nearest`. In directed modes the error stays within one
+  ulp, but the result can be on the wrong side of the exact value when that
+  value is extremely close to a representable number (for instance `exp` of a
+  tiny argument). Do not build interval arithmetic on them.
+- `hypot`, `pow`, `pow_int`, `exp10` and `log10` can have exact results: a value
+  within 2^-40 ulp of a representable number is taken to be that number.
 - `sin`, `cos` and `tan` return NaN for |x| >= 2^63.
 - Precision is a multiple of 32 bits, fixed at compile time. The tabulated
-  constants allow `N` up to about 128 for the elementary functions.
+  constants allow `N` up to about 128 for the elementary functions (tested up
+  to 32).
 - Exponents are in [-(2^30 - 1), 2^30 - 1]. There are no subnormals and no
   exception flags.
 - Decimal conversions are faithful (error below one ulp).

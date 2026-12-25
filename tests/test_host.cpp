@@ -83,7 +83,10 @@ int main(int argc, char** argv) {
     run<3>(arithmetic, functions);
     run<4>(arithmetic, functions);
     run<8>(arithmetic / 2, functions / 2);
+    run<5>(arithmetic / 2, functions / 2);
+    run<7>(arithmetic / 4, functions / 4);
     run<16>(arithmetic / 4, functions / 4);
+    run<32>(arithmetic / 16, functions / 16);
     test_conversions<1>(arithmetic);
     test_conversions<2>(arithmetic);
     test_conversions<5>(arithmetic);

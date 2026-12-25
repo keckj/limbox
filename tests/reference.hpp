@@ -96,6 +96,34 @@ inline void sqrt_by_odd_rounding(mpfr_ptr r, mpfr_srcptr x, mpfr_rnd_t m) {
     mpfr_set(r, wide.v, m);
 }
 
+inline void transcendental(int op, mpfr_ptr r, mpfr_srcptr x, mpfr_srcptr y, mpfr_rnd_t m) {
+    switch (op) {
+        case EXP: mpfr_exp(r, x, m); break;
+        case EXPM1: mpfr_expm1(r, x, m); break;
+        case LOG: mpfr_log(r, x, m); break;
+        case SIN: mpfr_sin(r, x, m); break;
+        case COS: mpfr_cos(r, x, m); break;
+        case TAN: mpfr_tan(r, x, m); break;
+        case SINH: mpfr_sinh(r, x, m); break;
+        case COSH: mpfr_cosh(r, x, m); break;
+        case ATAN2: mpfr_atan2(r, x, y, m); break;
+        case HYPOT: mpfr_hypot(r, x, y, m); break;
+        case POW: mpfr_pow(r, x, y, m); break;
+        case EXP2: mpfr_exp2(r, x, m); break;
+        case EXP10: mpfr_exp10(r, x, m); break;
+        case LOG2: mpfr_log2(r, x, m); break;
+        case LOG10: mpfr_log10(r, x, m); break;
+        case LOG1P: mpfr_log1p(r, x, m); break;
+        case TANH: mpfr_tanh(r, x, m); break;
+        case ASIN: mpfr_asin(r, x, m); break;
+        case ACOS: mpfr_acos(r, x, m); break;
+        case ASINH: mpfr_asinh(r, x, m); break;
+        case ACOSH: mpfr_acosh(r, x, m); break;
+        case ATANH: mpfr_atanh(r, x, m); break;
+        default: std::abort();
+    }
+}
+
 template <int N>
 Float<N> reference(int op, const Float<N>& a, const Float<N>& b, Round rnd) {
     Mpfr x(32 * N), y(32 * N), r(32 * N);
@@ -119,17 +147,24 @@ Float<N> reference(int op, const Float<N>& a, const Float<N>& b, Round rnd) {
             break;
         }
         case FROM_DOUBLE: mpfr_set_d(r.v, mpfr_get_d(x.v, MPFR_RNDN), m); break;
-        case EXP: mpfr_exp(r.v, x.v, m); break;
-        case EXPM1: mpfr_expm1(r.v, x.v, m); break;
-        case LOG: mpfr_log(r.v, x.v, m); break;
-        case SIN: mpfr_sin(r.v, x.v, m); break;
-        case COS: mpfr_cos(r.v, x.v, m); break;
-        case TAN: mpfr_tan(r.v, x.v, m); break;
-        case SINH: mpfr_sinh(r.v, x.v, m); break;
-        case COSH: mpfr_cosh(r.v, x.v, m); break;
-        case ATAN2: mpfr_atan2(r.v, x.v, y.v, m); break;
-        case HYPOT: mpfr_hypot(r.v, x.v, y.v, m); break;
-        default: mpfr_pow(r.v, x.v, y.v, m); break;
+        case FMA: mpfr_fma(r.v, x.v, y.v, x.v, m); break;
+        case FMA_SQUARE: mpfr_fma(r.v, x.v, x.v, y.v, m); break;
+        case FMA_CANCEL: {
+            Mpfr product(32 * N);
+            mpfr_mul(product.v, x.v, y.v, MPFR_RNDZ);
+            // Same clamping as the library: an overflow toward zero stays finite.
+            mpfr_fms(r.v, x.v, y.v, product.v, m);
+            break;
+        }
+        case CBRT: mpfr_cbrt(r.v, x.v, m); break;
+        case FLOOR: mpfr_floor(r.v, x.v); break;
+        case CEIL: mpfr_ceil(r.v, x.v); break;
+        case ROUND: mpfr_round(r.v, x.v); break;
+        case ROUNDEVEN: mpfr_roundeven(r.v, x.v); break;
+        case FRAC: mpfr_frac(r.v, x.v, m); break;
+        case FMIN: mpfr_min(r.v, x.v, y.v, m); break;
+        case FMAX: mpfr_max(r.v, x.v, y.v, m); break;
+        default: transcendental(op, r.v, x.v, y.v, m); break;
     }
     return from_mpfr<N>(r.v);
 }
@@ -141,19 +176,7 @@ double ulp_error(int op, const Float<N>& a, const Float<N>& b, const Float<N>& g
     to_mpfr(x.v, a);
     to_mpfr(y.v, b);
     to_mpfr(g.v, got);
-    switch (op) {
-        case EXP: mpfr_exp(exact.v, x.v, MPFR_RNDN); break;
-        case EXPM1: mpfr_expm1(exact.v, x.v, MPFR_RNDN); break;
-        case LOG: mpfr_log(exact.v, x.v, MPFR_RNDN); break;
-        case SIN: mpfr_sin(exact.v, x.v, MPFR_RNDN); break;
-        case COS: mpfr_cos(exact.v, x.v, MPFR_RNDN); break;
-        case TAN: mpfr_tan(exact.v, x.v, MPFR_RNDN); break;
-        case SINH: mpfr_sinh(exact.v, x.v, MPFR_RNDN); break;
-        case COSH: mpfr_cosh(exact.v, x.v, MPFR_RNDN); break;
-        case ATAN2: mpfr_atan2(exact.v, x.v, y.v, MPFR_RNDN); break;
-        case HYPOT: mpfr_hypot(exact.v, x.v, y.v, MPFR_RNDN); break;
-        default: mpfr_pow(exact.v, x.v, y.v, MPFR_RNDN); break;
-    }
+    transcendental(op, exact.v, x.v, y.v, MPFR_RNDN);
     if (!mpfr_regular_p(exact.v) || !mpfr_regular_p(g.v)) return 1e30;
     Mpfr diff(64);
     mpfr_sub(diff.v, g.v, exact.v, MPFR_RNDN);
@@ -216,6 +239,22 @@ struct Generator {
         return finite<N>(-2000, 2000);
     }
 
+    // 1 minus or plus a few ulps.
+    template <int N>
+    Float<N> next_to_one(bool below) {
+        Float<N> x = Float<N>::one();
+        const uint32_t k = static_cast<uint32_t>(range(0, 4));
+        if (below) {
+            if (k == 0) return x;
+            for (int i = 0; i < N; ++i) x.d[i] = 0xffffffffu;
+            x.d[0] -= k - 1;
+            x.exp = 0;
+        } else {
+            x.d[0] += k;
+        }
+        return x;
+    }
+
     // Operands of a test case. Related pairs exercise cancellation.
     template <int N>
     void pair(int op, Float<N>& a, Float<N>& b) {
@@ -236,6 +275,22 @@ struct Generator {
                 if (e > limbox::exponent_min && e < limbox::exponent_max) b.exp = static_cast<int32_t>(e);
             }
             if (op == SQRT && a.is_regular() && range(0, 9)) a.neg = 0;
+            // Exact cubes.
+            if (op == CBRT && range(0, 7) == 0) {
+                Float<N> r = finite<N>(-30, 30);
+                // Keep the top third of the bits.
+                for (int i = 0; i < 32 * N - 32 * N / 3; ++i) r.d[i / 32] &= ~(1u << (i % 32));
+                a = limbox::mul(limbox::sqr(r), r);
+            }
+            // Integers and halfway cases.
+            if (op >= FLOOR && op <= FRAC && range(0, 1)) {
+                a = finite<N>(-1, 32 * N + 2);
+                if (range(0, 1) && a.exp > 0 && a.exp < 32 * N) {
+                    const int bit = 32 * N - a.exp - 1;  // weight one half
+                    for (int i = 0; i < bit; ++i) a.d[i / 32] &= ~(1u << (i % 32));
+                    a.d[bit / 32] |= 1u << (bit % 32);
+                }
+            }
             if (op == MUL_U32 || op == DIV_U32) b.d[0] = range(0, 1) ? static_cast<uint32_t>(rng()) : range(0, 12);
             return;
         }
@@ -252,12 +307,48 @@ struct Generator {
             case EXPM1:
             case SINH:
             case COSH:
+            case TANH:
+            case EXP2:
+            case EXP10:
                 if (range(0, 9) == 0) a = finite<N>(-32 * N - 8, -8);
                 if (range(0, 19) == 0) a = finite<N>(20, 40);
+                // Exact powers: small integers.
+                if ((op == EXP2 || op == EXP10) && range(0, 7) == 0) a = Float<N>(static_cast<long long>(range(-60, 60)));
+                break;
+            case ASINH:
+                if (range(0, 9) == 0) a = finite<N>(-32 * N - 8, -8);
+                if (range(0, 9) == 0) a = finite<N>(6, 40 * N);
+                break;
+            case ACOSH:
+                a.neg = 0;
+                a.exp = range(0, 9) == 0 ? range(6, 40 * N) : range(1, 3);
+                if (range(0, 5) == 0) a = next_to_one<N>(false);
+                break;
+            case ASIN:
+            case ACOS:
+            case ATANH:
+                a.exp = range(-4, 0);
+                if (range(0, 9) == 0) a = finite<N>(-32 * N - 8, -8);
+                if (range(0, 7) == 0) a = next_to_one<N>(true);
+                break;
+            case LOG1P:
+                if (a.neg) a.exp = range(-6, 0);
+                if (range(0, 9) == 0) a = finite<N>(-32 * N - 8, -8);
+                if (range(0, 9) == 0) a = finite<N>(1, 3000);
+                if (range(0, 9) == 0) {
+                    a = next_to_one<N>(true);
+                    a.neg = 1;
+                }
                 break;
             case LOG:
+            case LOG2:
+            case LOG10:
                 a.neg = 0;
                 a.exp = range(0, 3) == 0 ? range(-4000, 4000) : range(-1, 2);
+                if (range(0, 9) == 0) a = next_to_one<N>(range(0, 1));
+                // Exact results.
+                if (op == LOG2 && range(0, 9) == 0) a = limbox::mul_2exp(Float<N>::one(), range(-300, 300));
+                if (op == LOG10 && range(0, 9) == 0) a = limbox::pow_int(Float<N>(10.0), range(0, N == 1 ? 13 : 27));
                 break;
             case SIN:
             case COS:

@@ -177,6 +177,24 @@ static void complex_edges() {
     expect(c.re.is_inf() && c.im.is_zero(), "cos of a huge imaginary");
 }
 
+// The principal square root squares back to its argument in every quadrant.
+static void complex_square_roots() {
+    using F = limbox::Float<4>;
+    using C = limbox::Complex<F>;
+    for (double re : {-3.0, -1e-30, 0.0, 2.0, 1e30}) {
+        for (double im : {-5.0, -1e-40, 0.0, 7e-3, 4e20}) {
+            const C z{F(re), F(im)};
+            const C r = limbox::sqrt(z);
+            const C d = r * r - z;
+            const F size = limbox::abs(z);
+            const F bound = limbox::mul_2exp(size, -120);
+            expect(limbox::abs(d.re) <= bound && limbox::abs(d.im) <= bound, "complex sqrt squares back");
+            expect(!r.re.neg, "complex sqrt is in the right half plane");
+            if (im != 0) expect(r.im.neg == z.im.neg, "complex sqrt keeps the side");
+        }
+    }
+}
+
 int main() {
     mpfr_set_emin(limbox::exponent_min);
     mpfr_set_emax(limbox::exponent_max);
@@ -188,6 +206,7 @@ int main() {
     powers_at_the_edges();
     host_rounding_mode();
     complex_edges();
+    complex_square_roots();
     std::printf(failures ? "FAILED (%d checks)\n" : "ALL PASSED\n", failures);
     return failures ? 1 : 0;
 }
