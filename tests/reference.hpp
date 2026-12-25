@@ -87,6 +87,15 @@ void dump(const char* label, const Float<N>& x) {
     std::printf("\n");
 }
 
+// MPFR 4.1.0 rounds some square roots wrongly when the precision is a multiple
+// of 64 bits, so take a wider one, round it to odd, then round once.
+inline void sqrt_by_odd_rounding(mpfr_ptr r, mpfr_srcptr x, mpfr_rnd_t m) {
+    Mpfr wide(mpfr_get_prec(r) + 67);
+    const int inexact = mpfr_sqrt(wide.v, x, MPFR_RNDZ);
+    if (inexact && mpfr_regular_p(wide.v) && mpfr_min_prec(wide.v) < mpfr_get_prec(wide.v)) mpfr_nextabove(wide.v);
+    mpfr_set(r, wide.v, m);
+}
+
 template <int N>
 Float<N> reference(int op, const Float<N>& a, const Float<N>& b, Round rnd) {
     Mpfr x(32 * N), y(32 * N), r(32 * N);
@@ -99,7 +108,7 @@ Float<N> reference(int op, const Float<N>& a, const Float<N>& b, Round rnd) {
         case MUL: mpfr_mul(r.v, x.v, y.v, m); break;
         case SQR: mpfr_sqr(r.v, x.v, m); break;
         case DIV: mpfr_div(r.v, x.v, y.v, m); break;
-        case SQRT: mpfr_sqrt(r.v, x.v, m); break;
+        case SQRT: sqrt_by_odd_rounding(r.v, x.v, m); break;
         case MUL_U32: mpfr_mul_ui(r.v, x.v, b.d[0], m); break;
         case DIV_U32: mpfr_div_ui(r.v, x.v, b.d[0], m); break;
         case TRUNC: mpfr_trunc(r.v, x.v); break;

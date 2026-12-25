@@ -85,4 +85,66 @@ LIMBOX_INLINE Complex<T> log(const Complex<T>& z) {
     return {log(norm(z)) * T(0.5), atan2(z.im, z.re)};
 }
 
+// Overloads for Float<N>: the squared modulus must not overflow, and a zero
+// component must stay zero next to an infinite one.
+namespace detail {
+
+template <int N>
+LIMBOX_INLINE int64_t scale_of(const Complex<Float<N>>& z) {
+    if (z.re.is_regular() && z.im.is_regular()) return z.re.exp > z.im.exp ? z.re.exp : z.im.exp;
+    if (z.re.is_regular()) return z.re.exp;
+    return z.im.is_regular() ? z.im.exp : 0;
+}
+
+}  // namespace detail
+
+template <int N>
+LIMBOX_INLINE Complex<Float<N>> operator/(const Complex<Float<N>>& a, const Complex<Float<N>>& b) {
+    const int64_t ka = detail::scale_of(a);
+    const int64_t kb = detail::scale_of(b);
+    const Float<N> ar = mul_2exp(a.re, -ka), ai = mul_2exp(a.im, -ka);
+    const Float<N> br = mul_2exp(b.re, -kb), bi = mul_2exp(b.im, -kb);
+    const Float<N> d = add(sqr(br), sqr(bi));
+    return {mul_2exp(div(add(mul(ar, br), mul(ai, bi)), d), ka - kb),
+            mul_2exp(div(sub(mul(ai, br), mul(ar, bi)), d), ka - kb)};
+}
+
+template <int N>
+LIMBOX_INLINE Complex<Float<N>> log(const Complex<Float<N>>& z) {
+    const int64_t k = detail::scale_of(z);
+    const Float<N> n = add(sqr(mul_2exp(z.re, -k)), sqr(mul_2exp(z.im, -k)));
+    Float<N> re = mul_2exp(log(n), -1);
+    if (k) re = add(re, mul(const_ln2<N>(), Float<N>(static_cast<long long>(k))));
+    return {re, atan2(z.im, z.re)};
+}
+
+template <int N>
+LIMBOX_INLINE Complex<Float<N>> exp(const Complex<Float<N>>& z) {
+    const Float<N> m = exp(z.re);
+    if (z.im.is_zero()) return {m, z.im};
+    Float<N> s, c;
+    sincos(z.im, s, c);
+    return {mul(m, c), mul(m, s)};
+}
+
+template <int N>
+LIMBOX_INLINE Complex<Float<N>> sin(const Complex<Float<N>>& z) {
+    Float<N> s, c, sh, ch;
+    sincos(z.re, s, c);
+    sinhcosh(z.im, sh, ch);
+    // sin(+-0) = +-0 and sinh(+-0) = +-0 win over an infinite factor.
+    return {z.re.is_zero() ? s : mul(s, ch), mul(c, sh)};
+}
+
+template <int N>
+LIMBOX_INLINE Complex<Float<N>> cos(const Complex<Float<N>>& z) {
+    Float<N> s, c, sh, ch;
+    sincos(z.re, s, c);
+    sinhcosh(z.im, sh, ch);
+    Float<N> re = mul(c, ch);
+    Float<N> im = neg(mul(s, sh));
+    if (z.re.is_zero() || z.im.is_zero()) im = Float<N>::zero((s.neg ^ sh.neg) == 0);
+    return {re, im};
+}
+
 }  // namespace limbox

@@ -1,0 +1,193 @@
+// Hand picked corner cases, all compared with MPFR.
+#include <cfenv>
+#include <cstdint>
+#include <string>
+
+#include <limbox/io.hpp>
+
+#include "reference.hpp"
+
+static int failures = 0;
+
+static void expect(bool ok, const char* what) {
+    if (!ok) {
+        std::printf("FAILED: %s\n", what);
+        ++failures;
+    }
+}
+
+// `got` against mpfr applied to the same operands, bit for bit.
+template <int N, class F>
+void same(const char* what, const Float<N>& got, Round rnd, F&& compute) {
+    Mpfr r(32 * N);
+    compute(r.v, to_mpfr_rnd(rnd));
+    const Float<N> want = from_mpfr<N>(r.v);
+    if (!identical(got, want)) {
+        std::printf("FAILED: %s\n", what);
+        dump("got", got);
+        dump("want", want);
+        ++failures;
+    }
+}
+
+template <int N>
+struct In {
+    Mpfr v;
+    explicit In(const Float<N>& x) : v(32 * N) { to_mpfr(v.v, x); }
+};
+
+static void exponent_shifts() {
+    using F = Float<1>;
+    expect(limbox::mul_2exp(F(1.0), INT64_MAX).is_inf(), "mul_2exp up by INT64_MAX");
+    expect(limbox::mul_2exp(F(1.0), INT64_MIN).is_zero(), "mul_2exp down by INT64_MIN");
+}
+
+static void decimal() {
+    expect(limbox::from_string<1>("1.0e-9223372036854775808").is_zero(), "tiny decimal exponent");
+    expect(limbox::from_string<1>("1e-9223372036854775808").is_zero(), "LLONG_MIN exponent");
+    expect(limbox::from_string<1>("1e4294967296").is_inf(), "exponent above int");
+    expect(limbox::from_string<1>("1e99999999999999999999999").is_inf(), "exponent above long long");
+    expect(limbox::from_string<5>("3e-323228497").is_finite(), "smallest decimal magnitudes");
+    expect(limbox::from_string<5>("0e323228497").is_zero(), "zero with a huge exponent");
+    for (int e : {limbox::exponent_min, limbox::exponent_min + 1, limbox::exponent_max}) {
+        Float<5> x = Float<5>::one();
+        x.exp = e;
+        const std::string s = limbox::to_string(x);
+        const Float<5> y = limbox::from_string<5>(s);
+        expect(identical(x, y), ("round trip at the end of the range: " + s).c_str());
+    }
+}
+
+static void trig_near_zeros() {
+    constexpr int N = 5;
+    const Float<N> pi = limbox::const_pi<N>();
+    for (int k = 1; k <= 40; ++k) {
+        const Float<N> x = limbox::mul_2exp(limbox::mul_u32(pi, k), -1);
+        In<N> in(x);
+        same<N>("sin near a zero", limbox::sin(x), Round::Nearest,
+                [&](mpfr_ptr r, mpfr_rnd_t m) { mpfr_sin(r, in.v.v, m); });
+        same<N>("cos near a zero", limbox::cos(x), Round::Nearest,
+                [&](mpfr_ptr r, mpfr_rnd_t m) { mpfr_cos(r, in.v.v, m); });
+        same<N>("tan near a zero", limbox::tan(x), Round::Nearest,
+                [&](mpfr_ptr r, mpfr_rnd_t m) { mpfr_tan(r, in.v.v, m); });
+    }
+}
+
+static void hyperbolic_at_overflow() {
+    const Float<1> x(744261117.5);
+    In<1> in(x);
+    for (int r = 0; r < 5; ++r) {
+        const Round rnd = static_cast<Round>(r);
+        same<1>("sinh just below overflow", limbox::sinh(x, rnd), rnd,
+                [&](mpfr_ptr o, mpfr_rnd_t m) { mpfr_sinh(o, in.v.v, m); });
+        same<1>("cosh just below overflow", limbox::cosh(x, rnd), rnd,
+                [&](mpfr_ptr o, mpfr_rnd_t m) { mpfr_cosh(o, in.v.v, m); });
+        same<1>("sinh of the opposite", limbox::sinh(-x, rnd), rnd, [&](mpfr_ptr o, mpfr_rnd_t m) {
+            In<1> n(-x);
+            mpfr_sinh(o, n.v.v, m);
+        });
+    }
+}
+
+static void atan2_small_angle() {
+    constexpr int N = 5;
+    // y = (1 - u) 2^-98, x = 0.5 + u with u = 2^-160.
+    Float<N> y = Float<N>::one();
+    for (int i = 0; i < N; ++i) y.d[i] = 0xffffffffu;
+    y.exp = -98;
+    Float<N> x = Float<N>::one();
+    x.d[0] = 1;
+    x.exp = 0;
+    In<N> iy(y), ix(x);
+    for (int r = 0; r < 5; ++r) {
+        const Round rnd = static_cast<Round>(r);
+        same<N>("atan2 across a rounding boundary", limbox::atan2(y, x, rnd), rnd,
+                [&](mpfr_ptr o, mpfr_rnd_t m) { mpfr_atan2(o, iy.v.v, ix.v.v, m); });
+    }
+}
+
+template <int N>
+void power_case(const char* what, const Float<N>& x, const Float<N>& y) {
+    In<N> ix(x), iy(y);
+    for (int r = 0; r < 5; ++r) {
+        const Round rnd = static_cast<Round>(r);
+        same<N>(what, limbox::pow(x, y, rnd), rnd,
+                [&](mpfr_ptr o, mpfr_rnd_t m) { mpfr_pow(o, ix.v.v, iy.v.v, m); });
+    }
+}
+
+template <int N>
+void power_int_case(const char* what, const Float<N>& x, int n) {
+    In<N> ix(x);
+    for (int r = 0; r < 5; ++r) {
+        const Round rnd = static_cast<Round>(r);
+        same<N>(what, limbox::pow_int(x, n, rnd), rnd,
+                [&](mpfr_ptr o, mpfr_rnd_t m) { mpfr_pow_si(o, ix.v.v, n, m); });
+    }
+}
+
+static void powers_at_the_edges() {
+    Float<1> a = Float<1>::one();
+    a.d[0] = 0xb504f334u;  // 0x1.6a09e668p+0
+    a.exp = -536870912;
+    power_case<1>("square in the underflow range", a, Float<1>(2.0));
+    Float<5> small = Float<5>::one();
+    small.exp = limbox::exponent_min;
+    power_case<5>("x^1 of the smallest number", small, Float<5>::one());
+    power_int_case<5>("2^-emax", Float<5>(2.0), -1073741823);
+    power_int_case<5>("2^-emax-1", Float<5>(2.0), -1073741824);
+    power_int_case<5>("underflow of a half", Float<5>(0.5), 1073741825);
+    power_int_case<5>("overflow", Float<5>(3.0), 2000000000);
+    power_int_case<5>("underflow", Float<5>(-3.0), -2000000001);
+    power_int_case<5>("inf^1", Float<5>::inf(), 1);
+    power_int_case<5>("0^-1", Float<5>::zero(), -1);
+    power_int_case<5>("(-0)^-3", Float<5>::zero(true), -3);
+    power_int_case<5>("(-inf)^-3", Float<5>::inf(true), -3);
+    power_int_case<5>("nan^0", Float<5>::nan(), 0);
+    power_int_case<5>("small", Float<5>(1.5), 7);
+    power_int_case<5>("small negative", Float<5>(-1.5), -7);
+}
+
+static void host_rounding_mode() {
+    Float<2> x = Float<2>::one();
+    x.d[0] = x.d[1] = 0xffffffffu;
+    x.exp = 1024;
+    std::fesetround(FE_DOWNWARD);
+    const double got = limbox::to_double(x);
+    std::fesetround(FE_TONEAREST);
+    expect(std::isinf(got), "to_double overflow under FE_DOWNWARD");
+}
+
+static void complex_edges() {
+    using F = Float<5>;
+    using C = limbox::Complex<F>;
+    F big = F::one();
+    big.exp = 536870913;
+    const C z{big, F::zero()};
+    const C q = z / z;
+    expect(q.re == F::one() && q.im.is_zero(), "z / z with a huge z");
+    const C l = limbox::log(z);
+    expect(l.re.is_finite() && l.im.is_zero(), "log of a huge z");
+    const F huge = limbox::mul_2exp(F::one(), 30);
+    const C e = limbox::exp(C{huge, F::zero()});
+    expect(e.re.is_inf() && e.im.is_zero(), "exp of a huge real");
+    const C s = limbox::sin(C{F::zero(), huge});
+    expect(s.re.is_zero() && s.im.is_inf(), "sin of a huge imaginary");
+    const C c = limbox::cos(C{F::zero(), huge});
+    expect(c.re.is_inf() && c.im.is_zero(), "cos of a huge imaginary");
+}
+
+int main() {
+    mpfr_set_emin(limbox::exponent_min);
+    mpfr_set_emax(limbox::exponent_max);
+    exponent_shifts();
+    decimal();
+    trig_near_zeros();
+    hyperbolic_at_overflow();
+    atan2_small_angle();
+    powers_at_the_edges();
+    host_rounding_mode();
+    complex_edges();
+    std::printf(failures ? "FAILED (%d checks)\n" : "ALL PASSED\n", failures);
+    return failures ? 1 : 0;
+}

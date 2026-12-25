@@ -224,6 +224,8 @@ LIMBOX_INLINE double to_double(const Float<N>& x) {
     const bool guard = ((m >> (63 - p)) & 1u) != 0;
     const bool below = sticky || (m & ((uint64_t(1) << (63 - p)) - 1)) != 0;
     if (guard && (below || (q & 1u))) ++q;
+    // ldexp would saturate instead under a directed host rounding mode.
+    if (x.exp == 1024 && (q >> 53)) return sign * HUGE_VAL;
     return sign * std::ldexp(static_cast<double>(q), x.exp - p);
 }
 
@@ -243,7 +245,9 @@ LIMBOX_INLINE Float<N> abs(Float<N> x) {
 template <int N>
 LIMBOX_INLINE Float<N> mul_2exp(Float<N> x, int64_t k, Round rnd = Round::Nearest) {
     if (!x.is_regular()) return x;
-    const int64_t e = static_cast<int64_t>(x.exp) + k;
+    // Any shift beyond 2^40 is as good as 2^40 and cannot overflow.
+    constexpr int64_t far = int64_t(1) << 40;
+    const int64_t e = static_cast<int64_t>(x.exp) + (k > far ? far : k < -far ? -far : k);
     if (e > exponent_max) return detail::overflow<N>(x.neg != 0, rnd);
     if (e < exponent_min) {
         uint32_t buf[N + 1];

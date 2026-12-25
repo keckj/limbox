@@ -9,6 +9,10 @@ add_executable(test_host test_host.cpp)
 target_link_libraries(test_host PRIVATE limbox::limbox ${MPFR_LIBRARY} ${GMP_LIBRARY})
 add_test(NAME host_vs_mpfr COMMAND test_host)
 
+add_executable(test_edges test_edges.cpp)
+target_link_libraries(test_edges PRIVATE limbox::limbox ${MPFR_LIBRARY} ${GMP_LIBRARY})
+add_test(NAME corner_cases COMMAND test_edges)
+
 if(LIMBOX_HAS_CUDA)
     # One translation unit per precision, so that they compile in parallel.
     set(gpu_sources test_gpu.cu)

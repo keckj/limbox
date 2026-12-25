@@ -12,6 +12,22 @@
 #include "math.hpp"
 
 namespace limbox {
+namespace detail {
+
+// v * 10^k in four steps, so that the powers of ten stay in range whenever the
+// result does.
+template <int W>
+Float<W> scale_by_ten(Float<W> v, long long k) {
+    const long long step = k / 4;
+    for (int i = 0; i < 4; ++i) {
+        const long long part = i < 3 ? step : k - 3 * step;
+        if (part > 0) v = mul(v, pow_int(Float<W>(10), static_cast<int>(part)));
+        if (part < 0) v = div(v, pow_int(Float<W>(10), static_cast<int>(-part)));
+    }
+    return v;
+}
+
+}  // namespace detail
 
 // Accepts [+-]digits[.digits][(e|E)[+-]digits], "inf" and "nan".
 template <int N>
@@ -42,10 +58,14 @@ Float<N> from_string(const std::string& text) {
     }
     if (digits == 0) return Float<N>::nan();
     if (i < text.size() && (text[i] == 'e' || text[i] == 'E')) {
-        scale += std::strtoll(text.c_str() + i + 1, nullptr, 10);
+        // Far out of range either way, and the sum below cannot overflow.
+        constexpr long long far = 1000000000000LL;
+        const long long e = std::strtoll(text.c_str() + i + 1, nullptr, 10);
+        scale += e > far ? far : e < -far ? -far : e;
     }
-    if (scale > 0) v = mul(v, pow_int(W(10), static_cast<int>(scale)));
-    if (scale < 0) v = div(v, pow_int(W(10), static_cast<int>(-scale)));
+    if (v.is_zero()) return Float<N>::zero(negative);
+    constexpr long long limit = 700000000;
+    v = detail::scale_by_ten(v, scale > limit ? limit : scale < -limit ? -limit : scale);
     if (negative) v = neg(v);
     return Float<N>(v);
 }
@@ -61,8 +81,7 @@ std::string to_string(const Float<N>& x, int digits = 0) {
     using W = Float<N + 2>;
     W v = abs(W(x));
     long long e10 = static_cast<long long>(std::floor((x.exp - 1) * 0.30102999566398));
-    if (e10 > 0) v = div(v, pow_int(W(10), static_cast<int>(e10)));
-    if (e10 < 0) v = mul(v, pow_int(W(10), static_cast<int>(-e10)));
+    v = detail::scale_by_ten(v, -e10);
     while (cmp(v, W(10)) >= 0) {
         v = div_u32(v, 10u);
         ++e10;
