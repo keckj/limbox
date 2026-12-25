@@ -1,0 +1,206 @@
+// Headless renderer: draws a view to a PNG file, or searches for a deep view.
+// SPDX-License-Identifier: MIT
+#include <cuda_runtime.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <random>
+#include <string>
+#include <vector>
+
+#include <limbox/io.hpp>
+
+#include "png.hpp"
+#include "renderer.hpp"
+
+using namespace fractal;
+
+namespace {
+
+void usage() {
+    std::puts(
+        "limbox_render [--fractal name] [--re x] [--im y] [--span w] [--iter n]\n"
+        "              [--size WxH] [--ss factor] [--limbs 0|3|4|6|8|12|16] [--out file.png]\n"
+        "              [--explore target_span] [--seed n]\n"
+        "fractals: mandelbrot newton nova magnet collatz exponential sine\n"
+        "--limbs 0 forces double precision; the default follows the zoom depth.");
+}
+
+std::string decimal(const Coord& x, double span) {
+    // Enough digits to place the view well below one pixel.
+    const int digits = std::max(17, static_cast<int>(-std::log10(span)) + 10);
+    return limbox::to_string(x, digits);
+}
+
+// Zooms step by step towards places where the picture has the most structure.
+View explore(View view, double target, unsigned seed) {
+    constexpr int w = 160, h = 90;
+    Renderer renderer;
+    renderer.resize(w, h);
+    std::vector<Pixel> image(w * h);
+    std::mt19937 rng(seed);
+    const int base_iter = view.max_iter;
+    const double start_span = view.span;
+    int stalls = 0;
+    while (view.span > target) {
+        // Deeper views need more iterations.
+        const double depth = std::log10(start_span / view.span);
+        view.max_iter = base_iter + static_cast<int>(60 * depth);
+        renderer.start(view, -1, false);
+        renderer.finish();
+        renderer.download(image.data());
+
+        std::vector<std::pair<double, int>> candidates;
+        for (int y = h / 6; y < h - h / 6; ++y) {
+            for (int x = w / 6; x < w - w / 6; ++x) {
+                double sum = 0, sum2 = 0;
+                int classes = 0, escaped = 0;
+                for (int dy = -3; dy <= 3; ++dy) {
+                    for (int dx = -3; dx <= 3; ++dx) {
+                        const Pixel& p = image[(y + dy) * w + x + dx];
+                        const double v = std::log(1.0 + std::max(p.value, 0.0f));
+                        sum += v;
+                        sum2 += v * v;
+                        classes |= 1 << p.cls;
+                        escaped += p.cls != 0;
+                    }
+                }
+                if (escaped < 20) continue;
+                double score = sum2 / 49 - (sum / 49) * (sum / 49);
+                score += 0.05 * (__builtin_popcount(classes) - 1);
+                if (score > 1e-4) candidates.push_back({score, y * w + x});
+            }
+        }
+        if (candidates.empty()) {
+            // Dead end: step back and take another branch.
+            view.span *= 16;
+            if (++stalls > 40) break;
+            continue;
+        }
+        const std::size_t keep = std::max<std::size_t>(1, candidates.size() / 20);
+        std::partial_sort(candidates.begin(), candidates.begin() + keep, candidates.end(),
+                          [](const auto& a, const auto& b) { return a.first > b.first; });
+        const int chosen = candidates[rng() % keep].second;
+        const double pixel = view.span / w;
+        view.re = view.re + Coord((chosen % w + 0.5 - 0.5 * w) * pixel);
+        view.im = view.im - Coord((chosen / w + 0.5 - 0.5 * h) * pixel);
+        view.span /= 5;
+        std::fprintf(stderr, "span %.3e limbs %d iter %d (%.0f ms)\n", view.span, renderer.limbs(),
+                     view.max_iter, renderer.elapsed_ms());
+    }
+    return view;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    View view = home_view(Mandelbrot);
+    int width = 1280, height = 720, ss = 2, limbs = -1;
+    double target = 0;
+    unsigned seed = 1;
+    std::string out, re, im;
+    double span = 0;
+    int iter = 0;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--help" || a == "-h") {
+            usage();
+            return 0;
+        }
+        if (i + 1 >= argc) {
+            usage();
+            return 1;
+        }
+        const char* v = argv[++i];
+        if (a == "--fractal") {
+            const int kind = kind_from_name(v);
+            if (kind < 0) {
+                usage();
+                return 1;
+            }
+            view = home_view(kind);
+        } else if (a == "--re") {
+            re = v;
+        } else if (a == "--im") {
+            im = v;
+        } else if (a == "--span") {
+            span = std::atof(v);
+        } else if (a == "--iter") {
+            iter = std::atoi(v);
+        } else if (a == "--size") {
+            if (std::sscanf(v, "%dx%d", &width, &height) != 2) return 1;
+        } else if (a == "--ss") {
+            ss = std::max(1, std::atoi(v));
+        } else if (a == "--limbs") {
+            limbs = std::atoi(v);
+            if (!supported_limbs(limbs)) {
+                usage();
+                return 1;
+            }
+        } else if (a == "--out") {
+            out = v;
+        } else if (a == "--explore") {
+            target = std::atof(v);
+        } else if (a == "--seed") {
+            seed = static_cast<unsigned>(std::atoi(v));
+        } else {
+            usage();
+            return 1;
+        }
+    }
+    if (!re.empty()) view.re = limbox::from_string<16>(re.c_str());
+    if (!im.empty()) view.im = limbox::from_string<16>(im.c_str());
+    if (span > 0) view.span = span;
+    if (iter > 0) view.max_iter = iter;
+
+    if (target > 0) {
+        view = explore(view, target, seed);
+        std::printf("--fractal %s --re %s --im %s --span %.6g --iter %d\n",
+                    kind_info(view.kind).name, decimal(view.re, view.span).c_str(),
+                    decimal(view.im, view.span).c_str(), view.span, view.max_iter);
+        if (out.empty()) return 0;
+    }
+    if (out.empty()) out = std::string(kind_info(view.kind).name) + ".png";
+
+    Renderer renderer;
+    const int w = width * ss, h = height * ss;
+    renderer.resize(w, h);
+    renderer.start(view, limbs, false);
+    renderer.finish();
+
+    std::uint32_t* device = nullptr;
+    if (cudaMalloc(&device, sizeof(std::uint32_t) * w * h) != cudaSuccess) return 2;
+    renderer.colorize(device);
+    std::vector<std::uint32_t> large(static_cast<std::size_t>(w) * h);
+    if (cudaMemcpy(large.data(), device, sizeof(std::uint32_t) * w * h, cudaMemcpyDeviceToHost) !=
+        cudaSuccess) {
+        return 2;
+    }
+    cudaFree(device);
+
+    std::vector<std::uint32_t> small(static_cast<std::size_t>(width) * height);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            std::uint32_t sum[3] = {0, 0, 0};
+            for (int j = 0; j < ss; ++j) {
+                for (int i = 0; i < ss; ++i) {
+                    const std::uint32_t c = large[(y * ss + j) * w + x * ss + i];
+                    for (int k = 0; k < 3; ++k) sum[k] += (c >> (8 * k)) & 0xff;
+                }
+            }
+            std::uint32_t c = 0xff000000u;
+            for (int k = 0; k < 3; ++k) c |= (sum[k] / (ss * ss)) << (8 * k);
+            small[y * width + x] = c;
+        }
+    }
+    if (!write_png(out, small, width, height)) {
+        std::fprintf(stderr, "cannot write %s\n", out.c_str());
+        return 1;
+    }
+    std::printf("%s: %s, %d bits, %.0f ms\n", out.c_str(), kind_info(view.kind).name,
+                renderer.limbs() ? 32 * renderer.limbs() : 53, renderer.elapsed_ms());
+    return 0;
+}
