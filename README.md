@@ -141,9 +141,9 @@ All views are far beyond double precision; the coordinates are in
 | ![collatz](docs/collatz.jpg) collatz, 1e-31 | ![exponential](docs/exponential.jpg) exponential, 1e-31 |
 | ![sine](docs/sine.jpg) sine, 1e-31 | ![nova at 1e-100](docs/nova_1e-100.jpg) nova, 1e-100 |
 
-As a sanity check of the precision, at 1e-31 the 192 bit and 512 bit renderings
-of these formulas differ on at most 0.01 % of the pixels, while the double
-precision rendering is wrong on half of the image or more.
+As a sanity check of the automatic precision, each view above was also rendered
+at 512 bits: at 1e-31 (192 bits) at most 0.01 % of the pixels differ, at 1e-100
+(384 bits) 0.3 %. In double precision, 72 to 100 % of the pixels are wrong.
 
 ## License
 
