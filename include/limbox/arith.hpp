@@ -138,18 +138,44 @@ LIMBOX_INLINE Float<N> div_u32(const Float<N>& x, uint32_t k, Round rnd = Round:
         if (k == 0) return Float<N>::inf(x.neg != 0);
         return x;
     }
+    // Normalized divisor d, and the dividend x.d * 2^64 shifted by as much.
+    const int shift = detail::clz32(k);
+    const uint32_t d = k << shift;
+    const uint32_t inverse = detail::reciprocal(d);
     uint32_t q[N + 2];
-    uint64_t rem = 0;
+    uint32_t rem = shift ? x.d[N - 1] >> (32 - shift) : 0u;
     LIMBOX_UNROLL
     for (int i = N + 1; i >= 0; --i) {
-        const uint64_t num = (rem << 32) | (i >= 2 ? x.d[i - 2] : 0u);
-        q[i] = static_cast<uint32_t>(num / k);
-        rem = num % k;
+        uint32_t limb = i >= 2 ? x.d[i - 2] << shift : 0u;
+        if (shift && i >= 3) limb |= x.d[i - 3] >> (32 - shift);
+        q[i] = detail::div_2by1(rem, limb, d, inverse, rem);
     }
     const int lz = detail::clz_n<N + 2>(q);
     detail::shl_n<N + 2>(q, lz);
     return detail::round_pack<N, N + 2>(x.neg != 0, static_cast<int64_t>(x.exp) - lz, q, rem != 0, rnd);
 }
+
+namespace detail {
+
+// 1 / sqrt(w) for w in [0.25, 1), with a relative error of a few ulps.
+template <int N>
+LIMBOX_INLINE Float<N> rsqrt_approx(const Float<N>& w) {
+    Float<N> r;
+    if constexpr (N <= 2) {
+        r = Float<N>(1.0 / std::sqrt(to_double(w)));
+        if constexpr (N == 2) {
+            const Float<N> residual = sub(Float<N>::one(), mul(w, sqr(r)));
+            r = add(r, mul_2exp(mul(r, residual), -1));
+        }
+    } else {
+        r = Float<N>(rsqrt_approx(Float<N / 2 + 1>(w)));
+        const Float<N> residual = sub(Float<N>::one(), mul(w, sqr(r)));
+        r = add(r, mul_2exp(mul(r, residual), -1));
+    }
+    return r;
+}
+
+}  // namespace detail
 
 template <int N>
 LIMBOX_NOINLINE Float<N> sqrt(const Float<N>& a, Round rnd = Round::Nearest) {
@@ -171,7 +197,7 @@ LIMBOX_NOINLINE Float<N> sqrt(const Float<N>& a, Round rnd = Round::Nearest) {
         ++e;
     }
 
-    // Newton iteration on 1 / sqrt(w), w = X / 2^(64 M) in [0.25, 1).
+    // w = X / 2^(64 M), in [0.25, 1).
     Float<M> w = Float<M>::special(Kind::Finite, false);
     detail::copy_n<M>(w.d, X + M);
     w.exp = 0;
@@ -179,12 +205,11 @@ LIMBOX_NOINLINE Float<N> sqrt(const Float<N>& a, Round rnd = Round::Nearest) {
         detail::shl_n<M>(w.d, 1);
         w.exp = -1;
     }
-    Float<M> r(1.0 / std::sqrt(to_double(w)));
-    for (int bits = 50; bits < 32 * M + 8; bits = 2 * bits - 2) {
-        const Float<M> residual = sub(Float<M>::one(), mul(w, sqr(r)));
-        r = add(r, mul_2exp(mul(r, residual), -1));
-    }
-    const Float<M> y = mul(w, r);
+    // Karp-Markstein: one Newton step on y = w r, with r = 1 / sqrt(w) known to
+    // a little more than half the precision.
+    const Float<M> r(detail::rsqrt_approx(Float<M / 2 + 1>(w)));
+    Float<M> y = mul(w, r);
+    y = add(y, mul_2exp(mul(r, sub(w, sqr(y))), -1));
 
     uint32_t s[M];
     if (y.exp > 0) {

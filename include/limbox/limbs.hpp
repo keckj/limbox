@@ -166,9 +166,38 @@ LIMBOX_INLINE int clz_n(const uint32_t* a) {
     return result;
 }
 
+#if defined(__CUDA_ARCH__)
+// (c2 c1 c0) += a * b
+LIMBOX_INLINE void mac(uint32_t& c0, uint32_t& c1, uint32_t& c2, uint32_t a, uint32_t b) {
+    asm("mad.lo.cc.u32 %0,%3,%4,%0;\n\t"
+        "madc.hi.cc.u32 %1,%3,%4,%1;\n\t"
+        "addc.u32 %2,%2,0;"
+        : "+r"(c0), "+r"(c1), "+r"(c2)
+        : "r"(a), "r"(b));
+}
+#endif
+
 // r[A + B] = a[A] * b[B]. r must not alias the operands.
 template <int A, int B>
 LIMBOX_INLINE void mul_nm(uint32_t* r, const uint32_t* a, const uint32_t* b) {
+#if defined(__CUDA_ARCH__)
+    // Product scanning with the hardware carry flag, about twice as fast as the
+    // portable loop below.
+    uint32_t c0 = 0, c1 = 0, c2 = 0;
+    LIMBOX_UNROLL
+    for (int k = 0; k < A + B - 1; ++k) {
+        LIMBOX_UNROLL
+        for (int i = 0; i < A; ++i) {
+            const int j = k - i;
+            if (j >= 0 && j < B) mac(c0, c1, c2, a[i], b[j]);
+        }
+        r[k] = c0;
+        c0 = c1;
+        c1 = c2;
+        c2 = 0;
+    }
+    r[A + B - 1] = c0;
+#else
     zero_n<A>(r);
     LIMBOX_UNROLL
     for (int j = 0; j < B; ++j) {
@@ -182,11 +211,39 @@ LIMBOX_INLINE void mul_nm(uint32_t* r, const uint32_t* a, const uint32_t* b) {
         }
         r[j + A] = static_cast<uint32_t>(carry);
     }
+#endif
 }
 
 // r[2K] = a[K]^2, about half the partial products of mul_nm.
 template <int K>
 LIMBOX_INLINE void sqr_n(uint32_t* r, const uint32_t* a) {
+#if defined(__CUDA_ARCH__)
+    uint32_t c0 = 0, c1 = 0, c2 = 0;
+    LIMBOX_UNROLL
+    for (int k = 0; k < 2 * K - 1; ++k) {
+        // Cross products of the column, counted twice, then the diagonal term.
+        uint32_t d0 = 0, d1 = 0, d2 = 0;
+        LIMBOX_UNROLL
+        for (int i = 0; i < K; ++i) {
+            const int j = k - i;
+            if (j > i && j < K) mac(d0, d1, d2, a[i], a[j]);
+        }
+        d2 = (d2 << 1) | (d1 >> 31);
+        d1 = (d1 << 1) | (d0 >> 31);
+        d0 <<= 1;
+        if (!(k & 1)) mac(d0, d1, d2, a[k / 2], a[k / 2]);
+        asm("add.cc.u32 %0,%0,%3;\n\t"
+            "addc.cc.u32 %1,%1,%4;\n\t"
+            "addc.u32 %2,%2,%5;"
+            : "+r"(c0), "+r"(c1), "+r"(c2)
+            : "r"(d0), "r"(d1), "r"(d2));
+        r[k] = c0;
+        c0 = c1;
+        c1 = c2;
+        c2 = 0;
+    }
+    r[2 * K - 1] = c0;
+#else
     zero_n<2 * K>(r);
     LIMBOX_UNROLL
     for (int i = 0; i < K; ++i) {
@@ -218,6 +275,31 @@ LIMBOX_INLINE void sqr_n(uint32_t* r, const uint32_t* a) {
         r[2 * i + 1] = static_cast<uint32_t>(c);
         c >>= 32;
     }
+#endif
+}
+
+// floor((2^64 - 1) / d) - 2^32 for a divisor with its top bit set.
+LIMBOX_INLINE uint32_t reciprocal(uint32_t d) {
+    return static_cast<uint32_t>(~uint64_t(0) / d - (uint64_t(1) << 32));
+}
+
+// (u1 u0) / d for u1 < d, d normalized and v = reciprocal(d). The 64 / 32 bit
+// divisions are very slow on GPUs, this needs two multiplications
+// (Moller and Granlund, "Improved division by invariant integers").
+LIMBOX_INLINE uint32_t div_2by1(uint32_t u1, uint32_t u0, uint32_t d, uint32_t v, uint32_t& rem) {
+    const uint64_t q = static_cast<uint64_t>(v) * u1 + ((static_cast<uint64_t>(u1) << 32) | u0);
+    uint32_t q1 = static_cast<uint32_t>(q >> 32) + 1u;
+    uint32_t r = u0 - q1 * d;
+    if (r > static_cast<uint32_t>(q)) {
+        --q1;
+        r += d;
+    }
+    if (r >= d) {
+        ++q1;
+        r -= d;
+    }
+    rem = r;
+    return q1;
 }
 
 // Knuth algorithm D. u[M + 1] holds the dividend (u[M] == 0 on entry) and ends
@@ -235,14 +317,21 @@ LIMBOX_INLINE void divrem_normalized(uint32_t* q, uint32_t* u, const uint32_t* v
         u[0] = static_cast<uint32_t>(rem);
     } else {
         const uint64_t base = uint64_t(1) << 32;
+        const uint32_t inverse = reciprocal(v[V - 1]);
         for (int j = M - V; j >= 0; --j) {
             const uint64_t num = (static_cast<uint64_t>(u[j + V]) << 32) | u[j + V - 1];
-            uint64_t qhat = num / v[V - 1];
-            uint64_t rhat = num - qhat * v[V - 1];
-            while (qhat >= base || qhat * v[V - 2] > ((rhat << 32) | u[j + V - 2])) {
+            uint64_t qhat = base - 1;
+            uint64_t rhat;
+            if (u[j + V] < v[V - 1]) {
+                uint32_t r = 0;
+                qhat = div_2by1(u[j + V], u[j + V - 1], v[V - 1], inverse, r);
+                rhat = r;
+            } else {
+                rhat = num - qhat * v[V - 1];
+            }
+            while (rhat < base && qhat * v[V - 2] > ((rhat << 32) | u[j + V - 2])) {
                 --qhat;
                 rhat += v[V - 1];
-                if (rhat >= base) break;
             }
             uint64_t borrow = 0;
             uint64_t carry = 0;
