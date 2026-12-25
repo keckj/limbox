@@ -1,0 +1,301 @@
+// MPFR side of the differential tests: operand generation and checking.
+#pragma once
+
+#include <gmp.h>
+#include <mpfr.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+#include <vector>
+
+#include "ops.hpp"
+
+using limbox::Float;
+using limbox::Kind;
+using limbox::Round;
+
+inline mpfr_rnd_t to_mpfr_rnd(Round r) {
+    switch (r) {
+        case Round::Nearest: return MPFR_RNDN;
+        case Round::TowardZero: return MPFR_RNDZ;
+        case Round::Up: return MPFR_RNDU;
+        case Round::Down: return MPFR_RNDD;
+        default: return MPFR_RNDA;
+    }
+}
+
+struct Mpfr {
+    mpfr_t v;
+    explicit Mpfr(long prec) { mpfr_init2(v, prec); }
+    ~Mpfr() { mpfr_clear(v); }
+    Mpfr(const Mpfr&) = delete;
+};
+
+template <int N>
+void to_mpfr(mpfr_t out, const Float<N>& x) {
+    switch (x.kind) {
+        case Kind::NaN: mpfr_set_nan(out); return;
+        case Kind::Inf: mpfr_set_inf(out, x.neg ? -1 : 1); return;
+        case Kind::Zero: mpfr_set_zero(out, x.neg ? -1 : 1); return;
+        default: break;
+    }
+    mpz_t z;
+    mpz_init(z);
+    mpz_import(z, N, -1, sizeof(uint32_t), 0, 0, x.d);
+    mpfr_set_z_2exp(out, z, static_cast<mpfr_exp_t>(x.exp) - 32 * N, MPFR_RNDN);
+    mpfr_setsign(out, out, x.neg, MPFR_RNDN);
+    mpz_clear(z);
+}
+
+// x must have a precision of at most 32 * N bits.
+template <int N>
+Float<N> from_mpfr(mpfr_srcptr x) {
+    if (mpfr_nan_p(x)) return Float<N>::nan();
+    const bool negative = mpfr_signbit(x) != 0;
+    if (mpfr_inf_p(x)) return Float<N>::inf(negative);
+    if (mpfr_zero_p(x)) return Float<N>::zero(negative);
+    Float<N> r = Float<N>::special(Kind::Finite, negative);
+    mpz_t z;
+    mpz_init(z);
+    const mpfr_exp_t e = mpfr_get_z_2exp(z, x);
+    mpz_abs(z, z);
+    const long bits = static_cast<long>(mpz_sizeinbase(z, 2));
+    mpz_mul_2exp(z, z, 32 * N - bits);
+    mpz_export(r.d, nullptr, -1, sizeof(uint32_t), 0, 0, z);
+    r.exp = static_cast<int32_t>(e + bits);
+    mpz_clear(z);
+    return r;
+}
+
+template <int N>
+bool identical(const Float<N>& a, const Float<N>& b) {
+    if (a.kind != b.kind) return false;
+    if (a.kind == Kind::NaN) return true;
+    if (a.neg != b.neg) return false;
+    if (a.kind != Kind::Finite) return true;
+    if (a.exp != b.exp) return false;
+    for (int i = 0; i < N; ++i)
+        if (a.d[i] != b.d[i]) return false;
+    return true;
+}
+
+template <int N>
+void dump(const char* label, const Float<N>& x) {
+    std::printf("  %-8s kind=%d neg=%d exp=%d limbs:", label, static_cast<int>(x.kind), x.neg, x.exp);
+    for (int i = N - 1; i >= 0; --i) std::printf(" %08x", x.d[i]);
+    std::printf("\n");
+}
+
+template <int N>
+Float<N> reference(int op, const Float<N>& a, const Float<N>& b, Round rnd) {
+    Mpfr x(32 * N), y(32 * N), r(32 * N);
+    to_mpfr(x.v, a);
+    to_mpfr(y.v, b);
+    const mpfr_rnd_t m = to_mpfr_rnd(rnd);
+    switch (op) {
+        case ADD: mpfr_add(r.v, x.v, y.v, m); break;
+        case SUB: mpfr_sub(r.v, x.v, y.v, m); break;
+        case MUL: mpfr_mul(r.v, x.v, y.v, m); break;
+        case SQR: mpfr_sqr(r.v, x.v, m); break;
+        case DIV: mpfr_div(r.v, x.v, y.v, m); break;
+        case SQRT: mpfr_sqrt(r.v, x.v, m); break;
+        case MUL_U32: mpfr_mul_ui(r.v, x.v, b.d[0], m); break;
+        case DIV_U32: mpfr_div_ui(r.v, x.v, b.d[0], m); break;
+        case TRUNC: mpfr_trunc(r.v, x.v); break;
+        case CONVERT_NARROW: {
+            Mpfr narrow(32 * narrow_limbs<N>);
+            mpfr_set(narrow.v, x.v, m);
+            mpfr_set(r.v, narrow.v, m);
+            break;
+        }
+        case FROM_DOUBLE: mpfr_set_d(r.v, mpfr_get_d(x.v, MPFR_RNDN), m); break;
+        case EXP: mpfr_exp(r.v, x.v, m); break;
+        case EXPM1: mpfr_expm1(r.v, x.v, m); break;
+        case LOG: mpfr_log(r.v, x.v, m); break;
+        case SIN: mpfr_sin(r.v, x.v, m); break;
+        case COS: mpfr_cos(r.v, x.v, m); break;
+        case TAN: mpfr_tan(r.v, x.v, m); break;
+        case SINH: mpfr_sinh(r.v, x.v, m); break;
+        case COSH: mpfr_cosh(r.v, x.v, m); break;
+        case ATAN2: mpfr_atan2(r.v, x.v, y.v, m); break;
+        case HYPOT: mpfr_hypot(r.v, x.v, y.v, m); break;
+        default: mpfr_pow(r.v, x.v, y.v, m); break;
+    }
+    return from_mpfr<N>(r.v);
+}
+
+// Error of `got` in ulps of the exact value, measured with 128 extra bits.
+template <int N>
+double ulp_error(int op, const Float<N>& a, const Float<N>& b, const Float<N>& got) {
+    Mpfr x(32 * N), y(32 * N), exact(32 * N + 128), g(32 * N);
+    to_mpfr(x.v, a);
+    to_mpfr(y.v, b);
+    to_mpfr(g.v, got);
+    switch (op) {
+        case EXP: mpfr_exp(exact.v, x.v, MPFR_RNDN); break;
+        case EXPM1: mpfr_expm1(exact.v, x.v, MPFR_RNDN); break;
+        case LOG: mpfr_log(exact.v, x.v, MPFR_RNDN); break;
+        case SIN: mpfr_sin(exact.v, x.v, MPFR_RNDN); break;
+        case COS: mpfr_cos(exact.v, x.v, MPFR_RNDN); break;
+        case TAN: mpfr_tan(exact.v, x.v, MPFR_RNDN); break;
+        case SINH: mpfr_sinh(exact.v, x.v, MPFR_RNDN); break;
+        case COSH: mpfr_cosh(exact.v, x.v, MPFR_RNDN); break;
+        case ATAN2: mpfr_atan2(exact.v, x.v, y.v, MPFR_RNDN); break;
+        case HYPOT: mpfr_hypot(exact.v, x.v, y.v, MPFR_RNDN); break;
+        default: mpfr_pow(exact.v, x.v, y.v, MPFR_RNDN); break;
+    }
+    if (!mpfr_regular_p(exact.v) || !mpfr_regular_p(g.v)) return 1e30;
+    Mpfr diff(64);
+    mpfr_sub(diff.v, g.v, exact.v, MPFR_RNDN);
+    mpfr_mul_2si(diff.v, diff.v, 32 * N - mpfr_get_exp(exact.v), MPFR_RNDN);
+    return std::fabs(mpfr_get_d(diff.v, MPFR_RNDN));
+}
+
+// ---------------------------------------------------------------- operands
+
+struct Generator {
+    std::mt19937_64 rng;
+    explicit Generator(uint64_t seed) : rng(seed) {}
+    int range(int lo, int hi) { return lo + static_cast<int>(rng() % static_cast<uint64_t>(hi - lo + 1)); }
+
+    template <int N>
+    void mantissa(Float<N>& x) {
+        switch (range(0, 4)) {
+            case 0:  // long runs of ones and zeros
+            case 1: {
+                int bit = 32 * N - 1;
+                uint32_t value = 1;
+                for (int i = 0; i < N; ++i) x.d[i] = 0;
+                while (bit >= 0) {
+                    const int len = range(1, 40);
+                    for (int k = 0; k < len && bit >= 0; ++k, --bit)
+                        if (value) x.d[bit / 32] |= 1u << (bit % 32);
+                    value ^= 1u;
+                }
+                break;
+            }
+            case 2:  // very few bits, gives exact results and ties
+                for (int i = 0; i < N; ++i) x.d[i] = 0;
+                for (int k = range(0, 3); k > 0; --k) x.d[range(0, N - 1)] |= 1u << range(0, 31);
+                break;
+            default:
+                for (int i = 0; i < N; ++i) x.d[i] = static_cast<uint32_t>(rng());
+        }
+        x.d[N - 1] |= 0x80000000u;
+    }
+
+    template <int N>
+    Float<N> finite(int lo, int hi) {
+        Float<N> x = Float<N>::special(Kind::Finite, rng() & 1);
+        mantissa(x);
+        x.exp = range(lo, hi);
+        return x;
+    }
+
+    // Anything, including specials and the ends of the exponent range.
+    template <int N>
+    Float<N> any() {
+        const int pick = range(0, 99);
+        if (pick == 0) return Float<N>::nan();
+        if (pick <= 2) return Float<N>::inf(rng() & 1);
+        if (pick <= 5) return Float<N>::zero(rng() & 1);
+        if (pick <= 9) return finite<N>(limbox::exponent_max - 3, limbox::exponent_max);
+        if (pick <= 13) return finite<N>(limbox::exponent_min, limbox::exponent_min + 3);
+        if (pick <= 60) return finite<N>(-3, 3);
+        if (pick <= 85) return finite<N>(-40 * N, 40 * N);
+        return finite<N>(-2000, 2000);
+    }
+
+    // Operands of a test case. Related pairs exercise cancellation.
+    template <int N>
+    void pair(int op, Float<N>& a, Float<N>& b) {
+        if (op < FIRST_FUNCTION) {
+            a = any<N>();
+            b = any<N>();
+            const int pick = range(0, 9);
+            if (pick <= 2 && a.is_regular()) {
+                b = a;
+                b.neg = rng() & 1;
+                for (int k = range(0, 2); k > 0; --k) b.d[range(0, N - 1)] ^= 1u << range(0, 31);
+                b.d[N - 1] |= 0x80000000u;
+                if (pick == 0) b.exp += range(-1, 1);
+                if (b.exp > limbox::exponent_max) b.exp = limbox::exponent_max;
+                if (b.exp < limbox::exponent_min) b.exp = limbox::exponent_min;
+            } else if (pick == 3 && a.is_regular() && b.is_regular()) {
+                const int64_t e = static_cast<int64_t>(a.exp) - 32 * range(0, N + 1) + range(-2, 2);
+                if (e > limbox::exponent_min && e < limbox::exponent_max) b.exp = static_cast<int32_t>(e);
+            }
+            if (op == SQRT && a.is_regular() && range(0, 9)) a.neg = 0;
+            if (op == MUL_U32 || op == DIV_U32) b.d[0] = range(0, 1) ? static_cast<uint32_t>(rng()) : range(0, 12);
+            return;
+        }
+        a = finite<N>(-8, 6);
+        b = finite<N>(-8, 6);
+        // Special values and extreme exponents (sin, cos and tan stop at 2^63).
+        if (op != SIN && op != COS && op != TAN && range(0, 11) == 0) {
+            a = any<N>();
+            if (range(0, 1)) b = any<N>();
+            return;
+        }
+        switch (op) {
+            case EXP:
+            case EXPM1:
+            case SINH:
+            case COSH:
+                if (range(0, 9) == 0) a = finite<N>(-32 * N - 8, -8);
+                if (range(0, 19) == 0) a = finite<N>(20, 40);
+                break;
+            case LOG:
+                a.neg = 0;
+                a.exp = range(0, 3) == 0 ? range(-4000, 4000) : range(-1, 2);
+                break;
+            case SIN:
+            case COS:
+            case TAN:
+                if (range(0, 9) == 0) a = finite<N>(6, 40);
+                if (range(0, 9) == 0) a = finite<N>(-32 * N - 8, -8);
+                break;
+            case POW:
+                a.neg = 0;
+                a.exp = range(-2, 3);
+                b = finite<N>(-4, 4);
+                break;
+            default: break;
+        }
+    }
+};
+
+struct Tally {
+    long cases = 0;
+    long mismatches = 0;
+    double worst_ulp = 0;
+    bool failed = false;
+};
+
+// Compares results with MPFR; arithmetic must be exact, functions are measured.
+template <int N>
+void check(int op, Round rnd, const std::vector<Float<N>>& a, const std::vector<Float<N>>& b,
+           const std::vector<Float<N>>& got, Tally& tally) {
+    for (size_t i = 0; i < got.size(); ++i) {
+        const Float<N> want = reference<N>(op, a[i], b[i], rnd);
+        ++tally.cases;
+        const bool ok = identical(got[i], want);
+        if (!ok && op >= FIRST_FUNCTION && got[i].is_regular() && want.is_regular()) {
+            const double err = ulp_error<N>(op, a[i], b[i], got[i]);
+            if (err > tally.worst_ulp) tally.worst_ulp = err;
+            // Nearest may only miss hard cases, directed modes stay faithful.
+            if (err > (rnd == Round::Nearest ? 0.501 : 1.0)) tally.failed = true;
+        }
+        if (ok) continue;
+        if (op < FIRST_FUNCTION || !got[i].is_regular() || !want.is_regular()) tally.failed = true;
+        // (functions that are merely off by less than the bound are reported, not failed)
+        if (++tally.mismatches <= 3) {
+            std::printf("MISMATCH %s N=%d rnd=%d case %zu\n", op_name(op), N, static_cast<int>(rnd), i);
+            dump("a", a[i]);
+            dump("b", b[i]);
+            dump("got", got[i]);
+            dump("want", want);
+        }
+    }
+}
