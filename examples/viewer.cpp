@@ -17,6 +17,7 @@
 #include <limbox/io.hpp>
 
 #include "png.hpp"
+#include "presets.hpp"
 #include "renderer.hpp"
 
 using namespace fractal;
@@ -27,6 +28,7 @@ const char* help =
     "mouse wheel   zoom at the cursor\n"
     "left drag     move\n"
     "1 ... 7       mandelbrot newton nova magnet collatz exponential sine\n"
+    "V             next deep view (presets)\n"
     "D             toggle forced double precision (to compare when zoomed in)\n"
     "[ ] / A       force fewer or more limbs / back to automatic\n"
     "+ -           more or fewer iterations\n"
@@ -43,6 +45,7 @@ struct App {
     bool dirty = true;
     bool dragging = false;
     double last_x = 0, last_y = 0;
+    int preset = 0;
     int width = 0, height = 0;
     GLuint pbo = 0, texture = 0;
     cudaGraphicsResource* resource = nullptr;
@@ -204,6 +207,10 @@ void on_char(GLFWwindow* window, unsigned int c) {
         app.view.max_iter = std::max(20, app.view.max_iter * 2 / 3);
     } else if (c == 'r' || c == 'R') {
         app.view = home_view(app.view.kind);
+    } else if (c == 'v' || c == 'V') {
+        app.view = preset_view(app.preset);
+        app.preset = (app.preset + 1) % preset_count;
+        app.forced_limbs = -1;
     } else if (c == 'p' || c == 'P') {
         print_view(app);
         return;
@@ -249,6 +256,7 @@ int main(int argc, char** argv) {
         else if (a == "--span") app.view.span = std::atof(v);
         else if (a == "--iter") app.view.max_iter = std::atoi(v);
         else if (a == "--offscreen") offscreen = v;
+        else if (a == "--deep") app.view = preset_view(std::max(0, std::atoi(v)) % preset_count);
         else {
             std::fprintf(stderr, "unknown argument %s %s\n", a.c_str(), v);
             return 1;

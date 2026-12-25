@@ -14,6 +14,7 @@
 #include <limbox/io.hpp>
 
 #include "png.hpp"
+#include "presets.hpp"
 #include "renderer.hpp"
 
 using namespace fractal;
@@ -24,7 +25,7 @@ void usage() {
     std::puts(
         "limbox_render [--fractal name] [--re x] [--im y] [--span w] [--iter n]\n"
         "              [--size WxH] [--ss factor] [--limbs 0|3|4|6|8|12|16] [--out file.png]\n"
-        "              [--explore target_span] [--seed n]\n"
+        "              [--explore target_span] [--seed n] [--deep preset]\n"
         "fractals: mandelbrot newton nova magnet collatz exponential sine\n"
         "--limbs 0 forces double precision; the default follows the zoom depth.");
 }
@@ -53,25 +54,34 @@ View explore(View view, double target, unsigned seed) {
         renderer.finish();
         renderer.download(image.data());
 
+        // Where neighbouring pixels differ. A straight edge has few such pairs,
+        // a fractal one fills the window with them.
+        std::vector<int> rough(w * h, 0);
+        const auto differ = [](const Pixel& a, const Pixel& b) {
+            return a.cls != b.cls ||
+                   std::fabs(std::log1p(std::max(a.value, 0.0f)) -
+                             std::log1p(std::max(b.value, 0.0f))) > 0.03;
+        };
+        for (int y = 0; y + 1 < h; ++y) {
+            for (int x = 0; x + 1 < w; ++x) {
+                const Pixel& p = image[y * w + x];
+                rough[y * w + x] = differ(p, image[y * w + x + 1]) + differ(p, image[(y + 1) * w + x]);
+            }
+        }
+        constexpr int radius = 9;
         std::vector<std::pair<double, int>> candidates;
         for (int y = h / 6; y < h - h / 6; ++y) {
             for (int x = w / 6; x < w - w / 6; ++x) {
-                double sum = 0, sum2 = 0;
-                int classes = 0, escaped = 0;
-                for (int dy = -3; dy <= 3; ++dy) {
-                    for (int dx = -3; dx <= 3; ++dx) {
-                        const Pixel& p = image[(y + dy) * w + x + dx];
-                        const double v = std::log(1.0 + std::max(p.value, 0.0f));
-                        sum += v;
-                        sum2 += v * v;
-                        classes |= 1 << p.cls;
-                        escaped += p.cls != 0;
+                int score = 0, escaped = 0;
+                for (int dy = -radius; dy <= radius; ++dy) {
+                    for (int dx = -radius; dx <= radius; ++dx) {
+                        score += rough[(y + dy) * w + x + dx];
+                        escaped += image[(y + dy) * w + x + dx].cls != 0;
                     }
                 }
-                if (escaped < 20) continue;
-                double score = sum2 / 49 - (sum / 49) * (sum / 49);
-                score += 0.05 * (__builtin_popcount(classes) - 1);
-                if (score > 1e-4) candidates.push_back({score, y * w + x});
+                // Zoom on a detail, never in the middle of an undecided region.
+                if (escaped < 60 || rough[y * w + x] == 0) continue;
+                candidates.push_back({static_cast<double>(score), y * w + x});
             }
         }
         if (candidates.empty()) {
@@ -122,6 +132,13 @@ int main(int argc, char** argv) {
                 return 1;
             }
             view = home_view(kind);
+        } else if (a == "--deep") {
+            const int index = std::atoi(v);
+            if (index < 0 || index >= preset_count) {
+                usage();
+                return 1;
+            }
+            view = preset_view(index);
         } else if (a == "--re") {
             re = v;
         } else if (a == "--im") {

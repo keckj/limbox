@@ -63,10 +63,13 @@ __global__ void colorize_kernel(const Pixel* image, std::uint32_t* rgba, int wid
         if (basins) {
             // One hue per root, bands for the number of iterations.
             const float hue = p.cls == 1 ? 0.02f : p.cls == 2 ? 0.35f : p.cls == 3 ? 0.62f : 0.85f;
-            const float light = 0.25f + 0.75f * (0.5f + 0.5f * cosf(0.9f * sqrtf(p.value) * 3.0f));
+            const float light = 0.5f + 0.5f * (0.5f + 0.5f * cosf(2.7f * sqrtf(p.value)));
             color = palette(hue + 0.04f * t, 0.0f, 4.19f, 2.09f, light);
         } else if (kind == Magnet && p.cls == 2) {
             color = palette(t + 0.5f, 3.4f, 2.6f, 1.6f, 0.8f);
+        } else if (kind == Collatz || kind == Exponential) {
+            // Few iterations separate neighbouring regions: cycle faster.
+            color = palette(0.11f * p.value, 3.14f, 3.77f, 4.40f, 1.0f);
         } else {
             color = palette(t, 3.14f, 3.77f, 4.40f, 1.0f);
         }
