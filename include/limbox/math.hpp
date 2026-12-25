@@ -421,8 +421,9 @@ LIMBOX_INLINE Float<N> cosh(const Float<N>& x, Round rnd = Round::Nearest) {
 template <int N>
 LIMBOX_NOINLINE Float<N> atan2(const Float<N>& y, const Float<N>& x, Round rnd = Round::Nearest) {
     if (y.is_regular() && x.is_regular() && !x.neg &&
-        2 * (static_cast<int64_t>(y.exp) - x.exp + 1) <= -32 * N - 2) {
-        // atan(y / x) is just below y / x in magnitude.
+        2 * (static_cast<int64_t>(y.exp) - x.exp + 1) <= -32 * (N + 1) - 2) {
+        // atan(y / x) is just below y / x in magnitude, by less than one ulp of
+        // the N + 1 limb quotient.
         Float<N + 1> ym(y), xm(x);
         ym.exp = 0;
         xm.exp = 0;

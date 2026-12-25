@@ -1,0 +1,7 @@
+find_library(MPFR_LIBRARY mpfr)
+find_library(GMP_LIBRARY gmp)
+if(NOT MPFR_LIBRARY OR NOT GMP_LIBRARY)
+    return()
+endif()
+add_executable(limbox_bench bench.cu)
+target_link_libraries(limbox_bench PRIVATE limbox::limbox ${MPFR_LIBRARY} ${GMP_LIBRARY})
