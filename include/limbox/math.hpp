@@ -11,7 +11,7 @@
 #include "arith.hpp"
 #include "fixed.hpp"
 #include "constants_data.hpp"
-#include "log_table.hpp"
+#include "math_tables.hpp"
 
 #ifndef LIMBOX_GUARD_LIMBS
 #define LIMBOX_GUARD_LIMBS 2
@@ -24,6 +24,7 @@ inline constexpr uint32_t pi_host[] = {LIMBOX_pi_LIMBS};
 inline constexpr uint32_t two_over_pi_host[] = {LIMBOX_two_over_pi_LIMBS};
 inline constexpr uint32_t ln2_host[] = {LIMBOX_ln2_LIMBS};
 inline constexpr uint32_t log_table_host[] = {LIMBOX_LOG_TABLE};
+inline constexpr uint32_t exp_table_host[] = {LIMBOX_EXP_TABLE};
 inline constexpr uint32_t ln10_host[] = {LIMBOX_ln10_LIMBS};
 #if defined(__CUDACC__)
 static __constant__ uint32_t pi_device[] = {LIMBOX_pi_LIMBS};
@@ -31,6 +32,7 @@ static __constant__ uint32_t two_over_pi_device[] = {LIMBOX_two_over_pi_LIMBS};
 static __constant__ uint32_t ln2_device[] = {LIMBOX_ln2_LIMBS};
 static __constant__ uint32_t ln10_device[] = {LIMBOX_ln10_LIMBS};
 static __constant__ uint32_t log_table_device[] = {LIMBOX_LOG_TABLE};
+static __constant__ uint32_t exp_table_device[] = {LIMBOX_EXP_TABLE};
 #endif
 
 template <int N>
@@ -82,12 +84,28 @@ LIMBOX_INLINE constexpr int isqrt_constexpr(int x) {
 #define LIMBOX_HALVINGS(bits) (::limbox::detail::isqrt_constexpr(bits) / 2)
 #endif
 
+// Entry `index` of one of the tables, for W <= LIMBOX_TABLE_LIMBS and a
+// nonzero value.
+template <int W>
+LIMBOX_INLINE Float<W> table_at(const uint32_t* table, int index) {
+    const uint32_t* entry = table + index * (LIMBOX_TABLE_LIMBS + 2);
+    Float<W> r = Float<W>::special(Kind::Finite, entry[1] != 0u);
+    r.exp = static_cast<int32_t>(entry[0]);
+    copy_n<W>(r.d, entry + 2 + LIMBOX_TABLE_LIMBS - W);
+    return r;
+}
+
+#if defined(__CUDA_ARCH__)
+#define LIMBOX_TABLE(name) ::limbox::detail::name##_table_device
+#else
+#define LIMBOX_TABLE(name) ::limbox::detail::name##_table_host
+#endif
+
 // exp(t) - 1 for |t| < 0.5: argument halving, Taylor series, then
 // expm1(2 u) = expm1(u) (expm1(u) + 2), which does not lose precision.
-template <int W>
+template <int W, int halvings = LIMBOX_HALVINGS(32 * W)>
 LIMBOX_NOINLINE Float<W> expm1_series(const Float<W>& t) {
     if (!t.is_regular()) return t;
-    constexpr int halvings = LIMBOX_HALVINGS(32 * W);
     const Float<W> u = mul_2exp(t, -halvings);
     // expm1(u) = u (1 + s), s = sum u^k / (k + 1)!
     uint32_t a[W], term[W], s[W];
@@ -113,11 +131,24 @@ LIMBOX_NOINLINE Float<W> expm1_series(const Float<W>& t) {
 template <int W>
 LIMBOX_INLINE Float<W> exp_split(const Float<W>& x, int64_t& k) {
     const double xd = to_double(x);
-    k = static_cast<int64_t>(std::floor(xd * 1.4426950408889634 + 0.5));
-    if (k == 0) return expm1_series(x);
     using R = Float<W + 1>;
-    const R r = sub(R(x), mul(const_ln2<W + 1>(), R(static_cast<long long>(k))));
-    return expm1_series(Float<W>(r));
+    if constexpr (W <= LIMBOX_TABLE_LIMBS) {
+        // x = (k + i / 128) ln 2 + r with |i| <= 64, and 2^(i / 128) from the table.
+        const int64_t j = static_cast<int64_t>(std::floor(xd * (128.0 * 1.4426950408889634) + 0.5));
+        k = (j + 64) >> 7;
+        if (j == 0) return expm1_series<W, 0>(x);
+        const int i = static_cast<int>(j - k * 128);
+        const R r = sub(R(x), mul_2exp(mul(const_ln2<W + 1>(), R(static_cast<long long>(j))), -7));
+        const Float<W> y = expm1_series<W, 0>(Float<W>(r));
+        if (i == 0) return y;
+        const Float<W> e = table_at<W>(LIMBOX_TABLE(exp), i + LIMBOX_EXP_TABLE_LAST);
+        return add(e, add(y, mul(e, y)));
+    } else {
+        k = static_cast<int64_t>(std::floor(xd * 1.4426950408889634 + 0.5));
+        if (k == 0) return expm1_series(x);
+        const R r = sub(R(x), mul(const_ln2<W + 1>(), R(static_cast<long long>(k))));
+        return expm1_series(Float<W>(r));
+    }
 }
 
 template <int W>
@@ -159,21 +190,6 @@ LIMBOX_NOINLINE Float<W> atanh_series(const Float<W>& z) {
     return add(z, mul(z, fixed_to_float<W>(s, false)));
 }
 
-// log(j / 128) from the table, for W <= LIMBOX_LOG_TABLE_LIMBS and j != 128.
-template <int W>
-LIMBOX_INLINE Float<W> log_table_at(int j) {
-#if defined(__CUDA_ARCH__)
-    const uint32_t* table = log_table_device;
-#else
-    const uint32_t* table = log_table_host;
-#endif
-    const uint32_t* entry = table + (j - LIMBOX_LOG_TABLE_FIRST) * (LIMBOX_LOG_TABLE_LIMBS + 2);
-    Float<W> r = Float<W>::special(Kind::Finite, entry[1] != 0u);
-    r.exp = static_cast<int32_t>(entry[0]);
-    copy_n<W>(r.d, entry + 2 + LIMBOX_LOG_TABLE_LIMBS - W);
-    return r;
-}
-
 // x = m 2^e with m in [sqrt(1/2), sqrt(2)): returns log(m) = log(c) + 2 atanh((m - c) / (m + c)),
 // c the multiple of 1/128 nearest to m (1 above the precision of the table).
 // x must be finite and positive.
@@ -187,11 +203,11 @@ LIMBOX_NOINLINE Float<W> log_reduced(const Float<W>& x, long long& e) {
         --e;
     }
     int j = 128;
-    if constexpr (W <= LIMBOX_LOG_TABLE_LIMBS) j = static_cast<int>(to_double(m) * 128.0 + 0.5);
+    if constexpr (W <= LIMBOX_TABLE_LIMBS) j = static_cast<int>(to_double(m) * 128.0 + 0.5);
     const Float<W> c(j * 0x1p-7);
     const Float<W> l = mul_2exp(atanh_series(div(sub(m, c), add(m, c))), 1);
-    if constexpr (W <= LIMBOX_LOG_TABLE_LIMBS) {
-        if (j != 128) return add(log_table_at<W>(j), l);
+    if constexpr (W <= LIMBOX_TABLE_LIMBS) {
+        if (j != 128) return add(table_at<W>(LIMBOX_TABLE(log), j - LIMBOX_LOG_TABLE_FIRST), l);
     }
     return l;
 }
