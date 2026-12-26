@@ -145,7 +145,7 @@ using FP32 and integers only:
 | div                           |      1057461 |   108660 |      99482 |
 | sqrt                          |      1186112 |   104339 |      41825 |
 | exp                           |       123821 |    55224 |       9501 |
-| log                           |        72066 |    28879 |       8745 |
+| log                           |        72066 |    28879 |      13750 |
 | sincos                        |        73760 |    44975 |       9679 |
 
 It has the functions listed above for `Float<N>` (arithmetic, rounding to

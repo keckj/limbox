@@ -11,6 +11,7 @@
 #include "arith.hpp"
 #include "fixed.hpp"
 #include "constants_data.hpp"
+#include "log_table.hpp"
 
 #ifndef LIMBOX_GUARD_LIMBS
 #define LIMBOX_GUARD_LIMBS 2
@@ -22,12 +23,14 @@ namespace detail {
 inline constexpr uint32_t pi_host[] = {LIMBOX_pi_LIMBS};
 inline constexpr uint32_t two_over_pi_host[] = {LIMBOX_two_over_pi_LIMBS};
 inline constexpr uint32_t ln2_host[] = {LIMBOX_ln2_LIMBS};
+inline constexpr uint32_t log_table_host[] = {LIMBOX_LOG_TABLE};
 inline constexpr uint32_t ln10_host[] = {LIMBOX_ln10_LIMBS};
 #if defined(__CUDACC__)
 static __constant__ uint32_t pi_device[] = {LIMBOX_pi_LIMBS};
 static __constant__ uint32_t two_over_pi_device[] = {LIMBOX_two_over_pi_LIMBS};
 static __constant__ uint32_t ln2_device[] = {LIMBOX_ln2_LIMBS};
 static __constant__ uint32_t ln10_device[] = {LIMBOX_ln10_LIMBS};
+static __constant__ uint32_t log_table_device[] = {LIMBOX_LOG_TABLE};
 #endif
 
 template <int N>
@@ -156,7 +159,23 @@ LIMBOX_NOINLINE Float<W> atanh_series(const Float<W>& z) {
     return add(z, mul(z, fixed_to_float<W>(s, false)));
 }
 
-// x = m 2^e with m in [sqrt(1/2), sqrt(2)): returns log(m) = 2 atanh((m - 1) / (m + 1)).
+// log(j / 128) from the table, for W <= LIMBOX_LOG_TABLE_LIMBS and j != 128.
+template <int W>
+LIMBOX_INLINE Float<W> log_table_at(int j) {
+#if defined(__CUDA_ARCH__)
+    const uint32_t* table = log_table_device;
+#else
+    const uint32_t* table = log_table_host;
+#endif
+    const uint32_t* entry = table + (j - LIMBOX_LOG_TABLE_FIRST) * (LIMBOX_LOG_TABLE_LIMBS + 2);
+    Float<W> r = Float<W>::special(Kind::Finite, entry[1] != 0u);
+    r.exp = static_cast<int32_t>(entry[0]);
+    copy_n<W>(r.d, entry + 2 + LIMBOX_LOG_TABLE_LIMBS - W);
+    return r;
+}
+
+// x = m 2^e with m in [sqrt(1/2), sqrt(2)): returns log(m) = log(c) + 2 atanh((m - c) / (m + c)),
+// c the multiple of 1/128 nearest to m (1 above the precision of the table).
 // x must be finite and positive.
 template <int W>
 LIMBOX_NOINLINE Float<W> log_reduced(const Float<W>& x, long long& e) {
@@ -167,8 +186,14 @@ LIMBOX_NOINLINE Float<W> log_reduced(const Float<W>& x, long long& e) {
         m.exp = 1;
         --e;
     }
-    const Float<W> one = Float<W>::one();
-    return mul_2exp(atanh_series(div(sub(m, one), add(m, one))), 1);
+    int j = 128;
+    if constexpr (W <= LIMBOX_LOG_TABLE_LIMBS) j = static_cast<int>(to_double(m) * 128.0 + 0.5);
+    const Float<W> c(j * 0x1p-7);
+    const Float<W> l = mul_2exp(atanh_series(div(sub(m, c), add(m, c))), 1);
+    if constexpr (W <= LIMBOX_LOG_TABLE_LIMBS) {
+        if (j != 128) return add(log_table_at<W>(j), l);
+    }
+    return l;
 }
 
 // Natural logarithm, with the special values of log.
