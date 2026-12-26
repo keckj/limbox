@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 
-static constexpr int LIMBS = 136;
+static constexpr int LIMBS = 272;
 
 static void emit(const char* name, mpfr_t x) {
     mpz_t m;

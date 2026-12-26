@@ -18,9 +18,11 @@ namespace detail {
 // result does.
 template <int W>
 Float<W> scale_by_ten(Float<W> v, long long k) {
-    const long long step = k / 4;
-    for (int i = 0; i < 4; ++i) {
-        const long long part = i < 3 ? step : k - 3 * step;
+    // A single power when it cannot overflow: fewer rounding errors.
+    const int steps = k > -100000000 && k < 100000000 ? 1 : 4;
+    const long long step = k / steps;
+    for (int i = 0; i < steps; ++i) {
+        const long long part = i < steps - 1 ? step : k - (steps - 1) * step;
         if (part > 0) v = mul(v, pow_int(Float<W>(10), static_cast<int>(part)));
         if (part < 0) v = div(v, pow_int(Float<W>(10), static_cast<int>(-part)));
     }
@@ -44,14 +46,22 @@ Float<N> from_string(const std::string& text) {
     long long scale = 0;
     bool point = false;
     int digits = 0;
+    // Digits beyond the working precision only move the decimal point.
+    constexpr int useful = (N + 2) * 10 + 2;
+    int significant = 0;
     for (; i < text.size(); ++i) {
         const char c = text[i];
         if (c == '.' && !point) {
             point = true;
         } else if (c >= '0' && c <= '9') {
-            v = add(mul_u32(v, 10u), W(c - '0'));
-            if (point) --scale;
-            ++digits;
+            if (significant < useful) {
+                v = add(mul_u32(v, 10u), W(c - '0'));
+                if (point) --scale;
+                if (!v.is_zero()) ++significant;
+            } else if (!point) {
+                ++scale;
+            }
+            digits = 1;
         } else {
             break;
         }
@@ -78,7 +88,7 @@ std::string to_string(const Float<N>& x, int digits = 0) {
     if (digits <= 0) digits = static_cast<int>(32 * N * 0.30102999566398) + 2;
     if (x.is_zero()) return x.neg ? "-0" : "0";
 
-    using W = Float<N + 2>;
+    using W = Float<N + 4>;
     W v = abs(W(x));
     long long e10 = static_cast<long long>(std::floor((x.exp - 1) * 0.30102999566398));
     v = detail::scale_by_ten(v, -e10);

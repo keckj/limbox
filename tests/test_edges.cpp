@@ -195,6 +195,94 @@ static void complex_square_roots() {
     }
 }
 
+static void review_two() {
+    {
+        constexpr int N = 68;
+        const Float<N> x = limbox::const_pi<N>();
+        In<N> in(x);
+        same<N>("sin(pi) with 68 limbs", limbox::sin(x), Round::Nearest,
+                [&](mpfr_ptr r, mpfr_rnd_t m) { mpfr_sin(r, in.v.v, m); });
+    }
+    using F = Float<1>;
+    using C = limbox::Complex<F>;
+    const F zero = F::zero(), one = F::one(), inf = F::inf(false), nan = F::nan();
+    F m = one;
+    m.exp = limbox::exponent_min;
+    expect(limbox::conj(C{neg(one), zero}).im.neg, "conj of +0i");
+    F big = one;
+    big.exp = 1073741823;
+    C r = limbox::sqrt(C{big, zero});
+    expect(r.re.is_regular() && r.re.exp == 536870912 && r.im.is_zero(), "sqrt of a huge real");
+    r = limbox::sqrt(C{zero, m});
+    expect(r.re.is_regular() && identical(r.re, r.im), "sqrt of a tiny imaginary");
+    r = limbox::sqrt(C{one, inf});
+    expect(r.re.is_inf() && r.im.is_inf(), "sqrt(1 + inf i)");
+    r = limbox::sqrt(C{neg(one), neg(zero)});
+    expect(r.re.is_zero() && !r.re.neg && r.im == neg(one), "sqrt(-1 - 0i)");
+    r = C{one, m} / C{one, zero};
+    expect(r.re == one && r.im == m, "tiny part divided by one");
+    r = C{one, one} / C{inf, zero};
+    expect(r.re.is_zero() && r.im.is_zero(), "division by infinity");
+    r = limbox::sin(C{inf, zero});
+    expect(r.re.is_nan() && r.im.is_zero(), "sin(inf + 0i)");
+    r = limbox::sin(C{nan, zero});
+    expect(r.im.is_zero(), "sin(nan + 0i)");
+
+    const F near1(1.0009765625);
+    In<1> in(near1);
+    same<1>("complex log next to 1", limbox::log(C{near1, zero}).re, Round::Nearest,
+            [&](mpfr_ptr out, mpfr_rnd_t mode) { mpfr_log(out, in.v.v, mode); });
+    const F x(744261117.5), y(0.75), x2(744261118.0);
+    r = limbox::exp(C{x, y});
+    expect(r.re.is_finite() && r.im.is_finite(), "exp with an overflowing modulus");
+    r = limbox::sin(C{y, x2});
+    expect(r.re.is_finite() && r.im.is_finite(), "sin with an overflowing cosh");
+    r = limbox::cos(C{y, neg(x2)});
+    expect(r.re.is_finite() && r.im.is_finite() && !r.im.neg, "cos with an overflowing cosh");
+
+    const std::string zeros(1000000, '0');
+    expect(limbox::from_string<1>("1." + zeros) == one, "a million decimals");
+    expect(limbox::from_string<1>("1" + zeros + "e-1000000") == one, "a million integer digits");
+    expect(limbox::from_string<1>("0." + zeros + "1e1000001") == one, "a million leading zeros");
+    expect(limbox::to_string(F(51752.0), 29) == "5.1752000000000000000000000000e4", "exact digits");
+
+    Float<6> a = Float<6>::one(), b = Float<6>::one();
+    const uint32_t ad[6] = {0x5e3c396d, 0xb4b8e169, 0x50, 0, 0, 0x80000000};
+    const uint32_t bd[6] = {0xbc7c6317, 0x1d1, 0, 0, 0, 0x80000002};
+    for (int i = 0; i < 6; ++i) a.d[i] = ad[i], b.d[i] = bd[i];
+    a.exp = limbox::exponent_min;
+    b.exp = 1;
+    In<6> ain(a), bin(b);
+    same<6>("pow just above the underflow tie", limbox::pow(a, b), Round::Nearest,
+            [&](mpfr_ptr out, mpfr_rnd_t mode) { mpfr_pow(out, ain.v.v, bin.v.v, mode); });
+}
+
+// The GPU divides through the reciprocal: same quotient as the long division.
+template <int N>
+void quotients(int cases) {
+    Generator gen(99 + N);
+    long bad = 0;
+    for (int i = 0; i < cases; ++i) {
+        Float<N> a = gen.template finite<N>(0, 0);
+        Float<N> b = gen.template finite<N>(0, 0);
+        // Quotients next to 1, 2 and 1/2.
+        if (i % 7 == 0) b = a;
+        if (i % 7 == 1) b = gen.template next_to_one<N>(i % 2);
+        if (i % 11 == 0) b.d[0] ^= 1u;
+        b.d[N - 1] |= 0x80000000u;
+        uint32_t u[2 * N + 2] = {}, want[N + 2], got[N + 2];
+        for (int k = 0; k < N; ++k) u[N + 1 + k] = a.d[k];
+        limbox::detail::divrem_normalized<2 * N + 1, N>(want, u, b.d);
+        const bool remainder = !limbox::detail::is_zero_n<N>(u);
+        const bool sticky = limbox::detail::quotient_by_reciprocal<N>(got, a.d, b.d);
+        if (sticky != remainder || limbox::detail::cmp_n<N + 2>(got, want) != 0) ++bad;
+    }
+    if (bad) {
+        std::printf("FAILED: %ld quotients differ with %d limbs\n", bad, N);
+        ++failures;
+    }
+}
+
 int main() {
     mpfr_set_emin(limbox::exponent_min);
     mpfr_set_emax(limbox::exponent_max);
@@ -207,6 +295,15 @@ int main() {
     host_rounding_mode();
     complex_edges();
     complex_square_roots();
+    review_two();
+    quotients<1>(200000);
+    quotients<2>(200000);
+    quotients<3>(200000);
+    quotients<4>(100000);
+    quotients<5>(100000);
+    quotients<8>(50000);
+    quotients<16>(20000);
+    quotients<32>(5000);
     std::printf(failures ? "FAILED (%d checks)\n" : "ALL PASSED\n", failures);
     return failures ? 1 : 0;
 }

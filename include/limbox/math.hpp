@@ -307,7 +307,8 @@ LIMBOX_INLINE Float<N> finish_scaled(const LIMBOX_W& r, int64_t k, Round rnd, bo
     constexpr int G = LIMBOX_GUARD_LIMBS;
     if constexpr (G >= 2) {
         // The guard limbs are r.d[0 .. G - 1], r.d[G - 1] being the first one.
-        if (exact_cases) {
+        // Not next to the underflow threshold, where this would round twice.
+        if (exact_cases && r.exp + k > static_cast<int64_t>(exponent_min) + 1) {
             const bool zeros = r.d[G - 1] == 0u && r.d[G - 2] < 0x01000000u;
             const bool ones = r.d[G - 1] == 0xffffffffu && r.d[G - 2] > 0xfeffffffu;
             if (zeros || ones) return mul_2exp(Float<N>(r, Round::Nearest), k, rnd);

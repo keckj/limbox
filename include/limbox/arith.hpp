@@ -109,6 +109,77 @@ LIMBOX_INLINE Float<N> sqr(const Float<N>& a, Round rnd = Round::Nearest) {
     return detail::round_pack<N, 2 * N>(false, e, r, false, rnd);
 }
 
+namespace detail {
+
+// 1 / w for w in [0.5, 1], with a relative error of a few ulps.
+template <int N>
+LIMBOX_INLINE Float<N> recip_approx(const Float<N>& w) {
+    Float<N> r;
+    if constexpr (N <= 2) {
+        r = Float<N>(1.0 / to_double(w));
+        if constexpr (N == 2) r = add(r, mul(r, sub(Float<N>::one(), mul(w, r))));
+    } else {
+        r = Float<N>(recip_approx(Float<N / 2 + 1>(w)));
+        r = add(r, mul(r, sub(Float<N>::one(), mul(w, r))));
+    }
+    return r;
+}
+
+// q = floor(a * 2^(32 (N + 1)) / b) on N + 2 limbs, for normalized mantissas a
+// and b. Returns true when the division has a remainder.
+// Same result as divrem_normalized, from a few multiplications instead of a
+// long division: much faster on the GPU as the precision grows.
+template <int N>
+LIMBOX_INLINE bool quotient_by_reciprocal(uint32_t* q, const uint32_t* a, const uint32_t* b) {
+    constexpr int M = N + 1;
+    Float<N> fa = Float<N>::special(Kind::Finite, false);
+    Float<N> fb = fa;
+    copy_n<N>(fa.d, a);
+    copy_n<N>(fb.d, b);
+    fa.exp = 0;
+    fb.exp = 0;
+    const Float<M> am(fa), bm(fb);
+    // Karp-Markstein: one Newton step on y = a r, with r = 1 / b known to a
+    // little more than half the precision.
+    const Float<M> r(recip_approx(Float<M / 2 + 1>(fb)));
+    Float<M> y = mul(am, r);
+    y = add(y, mul(r, sub(am, mul(bm, y))));
+
+    // y is in [0.5, 2]: as an integer scaled by 2^(32 M) it has M + 1 limbs.
+    uint32_t s[M + 1];
+    zero_n<M + 1>(s);
+    copy_n<M>(s, y.d);
+    if (y.exp > 0) shl_n<M + 1>(s, y.exp);
+    else shr_n<M + 1>(s, -y.exp);
+
+    // Exact correction so that 0 <= X - s b < b.
+    constexpr int W = M + 1 + N;
+    uint32_t diff[W], t[W], divisor[W];
+    zero_n<W>(diff);
+    copy_n<N>(diff + M, a);
+    zero_n<W>(divisor);
+    copy_n<N>(divisor, b);
+    mul_nm<M + 1, N>(t, s, b);
+    sub_n<W>(diff, diff, t);
+    while (diff[W - 1] >> 31) {
+        sub_1<M + 1>(s, 1u);
+        add_n<W>(diff, diff, divisor);
+    }
+    while (cmp_n<W>(diff, divisor) >= 0) {
+        sub_n<W>(diff, diff, divisor);
+        add_1<M + 1>(s, 1u);
+    }
+    copy_n<M + 1>(q, s);
+    return !is_zero_n<W>(diff);
+}
+
+}  // namespace detail
+
+// Precision, in limbs, from which the GPU divides through the reciprocal.
+#ifndef LIMBOX_NEWTON_DIV_LIMBS
+#define LIMBOX_NEWTON_DIV_LIMBS 8
+#endif
+
 template <int N>
 LIMBOX_NOINLINE Float<N> div(const Float<N>& a, const Float<N>& b, Round rnd = Round::Nearest) {
     const bool negative = (a.neg ^ b.neg) != 0;
@@ -120,12 +191,22 @@ LIMBOX_NOINLINE Float<N> div(const Float<N>& a, const Float<N>& b, Round rnd = R
         return Float<N>::inf(negative);
     }
     // q = floor(a.d * 2^(32 (N + 1)) / b.d), N + 2 limbs.
-    uint32_t u[2 * N + 2];
     uint32_t q[N + 2];
-    detail::zero_n<2 * N + 2>(u);
-    detail::copy_n<N>(u + N + 1, a.d);
-    detail::divrem_normalized<2 * N + 1, N>(q, u, b.d);
-    const bool sticky = !detail::is_zero_n<N>(u);
+    bool sticky = false;
+#if defined(__CUDA_ARCH__)
+    constexpr bool by_reciprocal = N >= LIMBOX_NEWTON_DIV_LIMBS;
+#else
+    constexpr bool by_reciprocal = false;
+#endif
+    if constexpr (by_reciprocal) {
+        sticky = detail::quotient_by_reciprocal<N>(q, a.d, b.d);
+    } else {
+        uint32_t u[2 * N + 2];
+        detail::zero_n<2 * N + 2>(u);
+        detail::copy_n<N>(u + N + 1, a.d);
+        detail::divrem_normalized<2 * N + 1, N>(q, u, b.d);
+        sticky = !detail::is_zero_n<N>(u);
+    }
     const int lz = detail::clz_n<N + 2>(q);
     detail::shl_n<N + 2>(q, lz);
     const int64_t e = static_cast<int64_t>(a.exp) - b.exp + 32 - lz;
