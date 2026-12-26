@@ -13,6 +13,8 @@ namespace {
 
 #if FRACTAL_LIMBS == 0
 using Number = double;
+#elif FRACTAL_LIMBS == 2
+using Number = limbox::FloatFloat;
 #else
 using Number = limbox::Float<FRACTAL_LIMBS>;
 #endif

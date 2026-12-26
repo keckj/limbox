@@ -35,10 +35,12 @@ __global__ void kernel(double* out) {
   `cos`, `tan`, `sincos`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`,
   `tanh`, `sinhcosh`, `asinh`, `acosh`, `atanh`, `hypot`, `pow`, `pow_int`;
   constants pi, 2/pi, ln 2, ln 10.
-- `limbox::Complex<T>` over `Float<N>` or `double` (`limbox/complex.hpp`):
+- `limbox::Complex<T>` over `Float<N>`, `FloatFloat` or `double`
+  (`limbox/complex.hpp`):
   arithmetic, `norm`, `abs`, `arg`, `conj`, `sqrt`, `exp`, `log`, `sin`, `cos`.
 - Decimal input and output on the host (`limbox/io.hpp`).
-- `limbox::FloatFloat`: a fast 48 bit pair of floats, see below.
+- `limbox::FloatFloat`: a fast 48 bit pair of floats with its own elementary
+  functions, see below.
 
 Operators (`+ - * /`, comparisons) round to nearest. The named functions take
 an optional rounding mode:
@@ -96,10 +98,10 @@ throughput of many independent threads, not the latency of one operation.
 
 | bits | add GPU / CPU | mul GPU / CPU | div GPU / CPU | sqrt GPU / CPU | exp GPU / CPU | sincos GPU / CPU |
 |-----:|-------------:|-------------:|-------------:|-------------:|-------------:|-------------:|
-|   64 | 1130069 / 114 | 1107270 / 74 | 78802 / 77 | 29496 / 69 | 7293 / 1.16 | 6492 / 0.93 |
-|  128 | 708812 / 81 | 464440 / 37 | 47614 / 24 | 19801 / 9.5 | 4163 / 0.82 | 3729 / 0.65 |
-|  256 | 380538 / 51 | 133554 / 24 | 7955 / 12 | 10356 / 6.5 | 1935 / 0.50 | 1511 / 0.42 |
-|  512 | 175372 / 52 | 39298 / 15 | 2634 / 8.1 | 3018 / 4.0 | 641 / 0.28 | 362 / 0.26 |
+|   64 | 1229778 / 114 | 957217 / 74 | 69938 / 77 | 30064 / 69 | 7887 / 1.16 | 5248 / 0.93 |
+|  128 | 897633 / 81 | 431773 / 37 | 45790 / 24 | 17102 / 9.5 | 4253 / 0.82 | 3224 / 0.65 |
+|  256 | 525589 / 51 | 150430 / 24 | 8270 / 12 | 8662 / 6.5 | 2089 / 0.50 | 1410 / 0.42 |
+|  512 | 265646 / 52 | 40686 / 15 | 2534 / 8.1 | 2665 / 4.0 | 665 / 0.28 | 382 / 0.26 |
 
 ### Against CAMPARY
 
@@ -110,12 +112,12 @@ speed of CAMPARY, above 1 when limbox is faster:
 
 | limbox   | CAMPARY            |  add |  mul |  div | sqrt |
 |---------:|:-------------------|-----:|-----:|-----:|-----:|
-|  96 bits | 4 floats, 96 bits  |  2.3 |  3.2 |  1.1 |  0.5 |
-| 128 bits | 5 floats, 120 bits |  3.1 |  3.4 |  9.6 |  6.6 |
-|  96 bits | 2 doubles, 106 bits|   13 |  7.9 |  2.3 |  1.3 |
-| 160 bits | 3 doubles, 159 bits|   45 |   39 |   15 |  7.1 |
-| 224 bits | 4 doubles, 212 bits|   55 |   44 |  6.7 |   10 |
-| 416 bits | 8 doubles, 424 bits|   86 |  105 |   22 |   24 |
+|  96 bits | 4 floats, 96 bits  |  3.0 |  2.8 |  1.1 |  0.4 |
+| 128 bits | 5 floats, 120 bits |  3.2 |  3.4 |   11 |  5.5 |
+|  96 bits | 2 doubles, 106 bits|   16 |  8.3 |  2.2 |  1.2 |
+| 160 bits | 3 doubles, 159 bits|   52 |   37 |   16 |  6.1 |
+| 224 bits | 4 doubles, 212 bits|   73 |   40 |  7.0 |  7.7 |
+| 416 bits | 8 doubles, 424 bits|  115 |   93 |   23 |   20 |
 
 The double expansions pay the FP64 rate of a consumer GPU (1/64 of FP32): on a
 GPU with fast FP64 these ratios would be far smaller. CAMPARY reaches its
@@ -132,20 +134,35 @@ cmake --build build --target limbox_vs_campary_float limbox_vs_campary_double
 
 ## 48 bits: FloatFloat
 
-Below 64 bits, a pair of floats is the better tool. `limbox::FloatFloat`
-(`limbox/floatfloat.hpp`) provides `+ - * /`, `sqrt`, `sqr`, `abs` and
-comparisons:
+A gaming GPU runs FP64 at 1/64 of its FP32 rate. `limbox::FloatFloat`, an
+unevaluated sum of two floats, gives about 48 bits (against 53 for `double`)
+using FP32 and integers only:
 
-| millions per second | add     | mul     | div    | sqrt   |
-|:--------------------|--------:|--------:|-------:|-------:|
-| `FloatFloat`        | 1997254 | 3161766 |  944952 |  787007 |
-| `Float<2>`          | 1130069 | 1107270 |   78802 |   29496 |
+| RTX 5090, millions per second | `FloatFloat` | `double` | `Float<2>` |
+|:------------------------------|-------------:|---------:|-----------:|
+| add                           |      1438852 |   780057 |    1229778 |
+| mul                           |      1912464 |   796048 |     957217 |
+| div                           |      1057461 |   108660 |      69938 |
+| sqrt                          |      1186112 |   104339 |      30064 |
+| exp                           |       123821 |    55224 |       7887 |
+| log                           |        72066 |    28879 |       6133 |
+| sincos                        |        73760 |    44975 |       5248 |
 
-It is a different kind of number: the exponent range of `float`, no rounding
-modes, no elementary functions, and error bounds instead of correct rounding (at
-most 3, 3, 5, 16 and 25/8 units of 2^-48 for add, sub, mul, div and sqrt, as
-long as the result stays above 2^-100 and nothing overflows). Do not compile
-with `-use_fast_math`.
+It has the functions listed above for `Float<N>` (arithmetic, rounding to
+integers, elementary functions, `Complex<FloatFloat>`, decimal conversions with
+`to_string` and `floatfloat_from_string`), but it is not an MPFR number:
+
+- the exponent range is that of `float`, and the full precision needs a result
+  above 2^-100;
+- there are no rounding modes and no correct rounding. Errors are counted in
+  units of 2^-48: the arithmetic has proven bounds of 3.01 (add, sub), 5 (mul),
+  16 (div) and 25/8 (sqrt); for the elementary functions, the largest error
+  observed against MPFR on random arguments is below 7, except `pow`, whose
+  error grows with |y log x| (70 for x, y below 10);
+- the arithmetic gives the same bits on the host and on the GPU, the elementary
+  functions need not.
+
+Do not compile with `-use_fast_math`.
 
 ## Fractal examples
 
@@ -166,8 +183,8 @@ implemented, and direct high precision iteration is the straightforward way.
 |   6 | `exponential` | exp(z) + c                                     |
 |   7 | `sine`        | Julia set of (1 + 0.4i) sin z                  |
 
-The precision follows the zoom: native `double` while it resolves the pixels,
-then 96, 128, 192, 256, 384 or 512 bits.
+The precision follows the zoom: `FloatFloat` while it resolves the pixels, then
+`double`, then 96, 128, 192, 256, 384 or 512 bits.
 
 ```sh
 # Interactive, CUDA and OpenGL interoperability (needs GLFW and GLEW)

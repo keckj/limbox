@@ -30,6 +30,16 @@ struct Real<double> {
     static LIMBOX_HD double quarter(double x) { return 0.25 * x; }
 };
 
+template <>
+struct Real<limbox::FloatFloat> {
+    using F = limbox::FloatFloat;
+    static LIMBOX_HD F from(const Coord& x) { return F(x); }
+    static LIMBOX_HD F pi() { return F(0x1.921fb6p+1f, -0x1.777a5cp-24f); }
+    static LIMBOX_HD F third(const F& x) { return x / F(3.0f); }
+    static LIMBOX_HD F twice(const F& x) { return F(2.0f * x.hi, 2.0f * x.lo); }
+    static LIMBOX_HD F quarter(const F& x) { return F(0.25f * x.hi, 0.25f * x.lo); }
+};
+
 LIMBOX_HD inline double abs2(double re, double im) { return re * re + im * im; }
 
 // Each formula provides init (z from the point p of the plane) and step, which

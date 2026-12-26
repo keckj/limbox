@@ -104,6 +104,8 @@ int required_limbs(const View& view, int width) {
                                        std::fabs(limbox::to_double(view.im))});
     // 20 guard bits above the resolution of a pixel.
     const double bits = std::log2(magnitude / pixel) + 20.0;
+    // FloatFloat is several times faster than double on a gaming GPU.
+    if (bits <= 48.0) return 2;
     if (bits <= 53.0) return 0;
     for (int n : {3, 4, 6, 8, 12}) {
         if (bits <= 32.0 * n) return n;
@@ -112,7 +114,7 @@ int required_limbs(const View& view, int width) {
 }
 
 bool supported_limbs(int limbs) {
-    for (int n : {0, 3, 4, 6, 8, 12, 16}) {
+    for (int n : {0, 2, 3, 4, 6, 8, 12, 16}) {
         if (n == limbs) return true;
     }
     return false;
@@ -183,6 +185,7 @@ bool Renderer::step(double budget_ms) {
         const auto t0 = clock::now();
         switch (limbs_) {
             case 0: launch_step_0(job_); break;
+            case 2: launch_step_2(job_); break;
             case 3: launch_step_3(job_); break;
             case 4: launch_step_4(job_); break;
             case 6: launch_step_6(job_); break;

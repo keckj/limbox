@@ -30,7 +30,7 @@ LIMBOX_HD void step(Float<N>& x, const Float<N>& y) {
     if constexpr (OP == B_ADD) x = x + y;
     else if constexpr (OP == B_MUL) x = x * y;
     else if constexpr (OP == B_SQR) x = limbox::sqr(x);
-    else if constexpr (OP == B_DIV) x = x / y;
+    else if constexpr (OP == B_DIV) x = y / x;
     else if constexpr (OP == B_SQRT) x = limbox::sqrt(x);
     else if constexpr (OP == B_EXP) x = limbox::exp(x);
     else if constexpr (OP == B_LOG) x = limbox::log(x);
@@ -43,6 +43,7 @@ LIMBOX_HD void step(Float<N>& x, const Float<N>& y) {
     x.exp = 1;
     x.neg = 0;
     x.d[0] ^= y.d[0];
+    x.d[N - 1] ^= y.d[N - 1] & 0x7fffffffu;
 }
 
 template <int N>
@@ -68,25 +69,40 @@ __global__ void bench_kernel(int iterations, uint32_t* sink) {
     sink[i] = x.d[N - 1];
 }
 
-// The same chain for FloatFloat.
-template <int OP>
-__global__ void floatfloat_kernel(int iterations, uint32_t* sink) {
-    using limbox::FloatFloat;
+// Back to [1, 2) and away from any fixed point, in the precision of the type.
+__device__ void renormalize(double& x, int k) {
+    const long long bits = __double_as_longlong(x) & 0x000fffffffffffffLL;
+    x = __longlong_as_double(bits ^ (static_cast<long long>(k & 1023) << 30) | 0x3ff0000000000000LL);
+}
+__device__ void renormalize(limbox::FloatFloat& x, int k) {
+    const int bits = __float_as_int(x.hi);
+    const float scale = __int_as_float((254 - ((bits >> 23) & 0xff)) << 23);
+    x.lo *= scale;
+    x.hi = __int_as_float(((bits & 0x007fffff) ^ ((k & 1023) << 8)) | 0x3f800000);
+}
+
+// The same chain for the two native alternatives, double and FloatFloat.
+template <class T, int OP>
+__global__ void native_kernel(int iterations, uint32_t* sink) {
     const uint32_t i = blockIdx.x * blockDim.x + threadIdx.x;
-    FloatFloat x(1.0 + (i * 2654435761u + 1u) * 0x1p-32);
-    const FloatFloat y(1.0 + (i * 2654435761u + 12345u) * 0x1p-32);
+    T x(1.0 + (i * 2654435761u + 1u) * 0x1p-32);
+    const T y(1.0 + (i * 2654435761u + 12345u) * 0x1p-32);
     for (int k = 0; k < iterations; ++k) {
         if constexpr (OP == B_ADD) x = x + y;
         else if constexpr (OP == B_MUL) x = x * y;
+        else if constexpr (OP == B_SQR) x = limbox::sqr(x);
         else if constexpr (OP == B_DIV) x = y / x;
-        else x = limbox::sqrt(x * y);
-        // Back to [1, 2).
-        const int e = (__float_as_int(x.hi) >> 23) & 0xff;
-        const float scale = __int_as_float((254 - e) << 23);
-        x.hi *= scale;
-        x.lo *= scale;
+        else if constexpr (OP == B_SQRT) x = sqrt(x);
+        else if constexpr (OP == B_EXP) x = exp(x);
+        else if constexpr (OP == B_LOG) x = log(x);
+        else {
+            T s, c;
+            limbox::sincos(x, s, c);
+            x = s;
+        }
+        renormalize(x, k);
     }
-    sink[i] = __float_as_int(x.hi);
+    sink[i] = static_cast<uint32_t>(__double_as_longlong(static_cast<double>(x)));
 }
 
 // Returns operations per second.
@@ -117,11 +133,18 @@ double bench_gpu(uint32_t* sink, int threads) {
     return measure([&](int n) { bench_kernel<N, OP><<<threads / 128, 128>>>(n, sink); }, threads);
 }
 
-template <int OP>
-void bench_floatfloat(uint32_t* sink, int threads) {
-    const double gpu =
-        measure([&](int n) { floatfloat_kernel<OP><<<threads / 128, 128>>>(n, sink); }, threads);
-    std::printf("| FF   | %-6s | %12.1f |\n", bench_name[OP], gpu * 1e-6);
+template <int... OPS>
+void bench_native(uint32_t* sink, int threads, std::integer_sequence<int, OPS...>) {
+    const double ff[] = {measure(
+        [&](int n) { native_kernel<limbox::FloatFloat, OPS><<<threads / 128, 128>>>(n, sink); }, threads)...};
+    const double fp64[] = {measure(
+        [&](int n) { native_kernel<double, OPS><<<threads / 128, 128>>>(n, sink); }, threads)...};
+    std::printf("\n| op     | FloatFloat (Mop/s) | double (Mop/s) | ratio |\n");
+    std::printf("|:-------|-------------------:|---------------:|------:|\n");
+    for (int op = 0; op < B_COUNT; ++op) {
+        std::printf("| %-6s | %18.1f | %14.1f | %5.2f |\n", bench_name[op], ff[op] * 1e-6, fp64[op] * 1e-6,
+                    ff[op] / fp64[op]);
+    }
 }
 
 template <int N>
@@ -182,10 +205,7 @@ int main(int argc, char** argv) {
     bench_precision<4>(sink, threads, cpu, ops);
     bench_precision<8>(sink, threads, cpu, ops);
     bench_precision<16>(sink, threads, cpu, ops);
-    bench_floatfloat<B_ADD>(sink, threads);
-    bench_floatfloat<B_MUL>(sink, threads);
-    bench_floatfloat<B_DIV>(sink, threads);
-    bench_floatfloat<B_SQRT>(sink, threads);
+    bench_native(sink, threads, ops);
     CUDA_CHECK(cudaFree(sink));
     return 0;
 }

@@ -9,8 +9,8 @@ add_library(fractal_engine STATIC renderer.cu)
 target_link_libraries(fractal_engine PUBLIC limbox::limbox)
 target_include_directories(fractal_engine PUBLIC ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES})
 
-# 0 is native double, the others are the number of 32 bit limbs.
-foreach(prec 0 3 4 6 8 12 16)
+# 0 is native double, 2 is FloatFloat, the others are the number of 32 bit limbs.
+foreach(prec 0 2 3 4 6 8 12 16)
     add_library(fractal_kernels_${prec} OBJECT kernels.cu)
     target_compile_definitions(fractal_kernels_${prec} PRIVATE FRACTAL_LIMBS=${prec})
     target_link_libraries(fractal_kernels_${prec} PRIVATE limbox::limbox)

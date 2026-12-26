@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <string>
 
+#include "floatfloat.hpp"
 #include "math.hpp"
 
 namespace limbox {
@@ -126,5 +127,11 @@ std::string to_string(const Float<N>& x, int digits = 0) {
     s += "e" + std::to_string(e10);
     return s;
 }
+
+// Decimal conversions of FloatFloat, through a precision that holds any pair.
+inline std::string to_string(const FloatFloat& x, int digits = 15) {
+    return to_string(to_float<10>(x), digits);
+}
+inline FloatFloat floatfloat_from_string(const std::string& text) { return FloatFloat(from_string<4>(text)); }
 
 }  // namespace limbox

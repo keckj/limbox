@@ -99,6 +99,7 @@ __global__ void limbox_kernel(int iterations, uint32_t* sink) {
         x.exp = 1;
         x.neg = 0;
         x.d[0] ^= y.d[0];
+        x.d[N - 1] ^= y.d[N - 1] & 0x7fffffffu;
     }
     sink[i] = x.d[N - 1];
 }

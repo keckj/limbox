@@ -24,10 +24,10 @@ namespace {
 void usage() {
     std::puts(
         "limbox_render [--fractal name] [--re x] [--im y] [--span w] [--iter n]\n"
-        "              [--size WxH] [--ss factor] [--limbs 0|3|4|6|8|12|16] [--out file.png]\n"
+        "              [--size WxH] [--ss factor] [--limbs 0|2|3|4|6|8|12|16] [--out file.png]\n"
         "              [--explore target_span] [--seed n] [--deep preset]\n"
         "fractals: mandelbrot newton nova magnet collatz exponential sine\n"
-        "--limbs 0 forces double precision; the default follows the zoom depth.");
+        "--limbs 0 forces double precision, 2 FloatFloat (48 bits); the default follows the zoom depth.");
 }
 
 std::string decimal(const Coord& x, double span) {
@@ -218,6 +218,6 @@ int main(int argc, char** argv) {
         return 1;
     }
     std::printf("%s: %s, %d bits, %.0f ms\n", out.c_str(), kind_info(view.kind).name,
-                renderer.limbs() ? 32 * renderer.limbs() : 53, renderer.elapsed_ms());
+                renderer.limbs() == 2 ? 48 : renderer.limbs() ? 32 * renderer.limbs() : 53, renderer.elapsed_ms());
     return 0;
 }

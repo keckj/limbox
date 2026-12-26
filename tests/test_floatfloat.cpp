@@ -50,6 +50,14 @@ static FloatFloat random_operand(std::mt19937_64& rng, const FloatFloat* near) {
     return limbox::detail::two_sum(hi, lo);
 }
 
+// Operands over the whole exponent range of float.
+static FloatFloat wide_operand(std::mt19937_64& rng) {
+    FloatFloat x = random_operand(rng, nullptr);
+    const int e = static_cast<int>(rng() % 270) - 135;
+    const float hi = std::ldexp(x.hi, e);
+    return std::isfinite(hi) ? limbox::detail::two_sum(hi, std::ldexp(x.lo, e)) : x;
+}
+
 static int check_accuracy(int op, const std::vector<FloatFloat>& x, const std::vector<FloatFloat>& y) {
     mpfr_t a, b, exact, got;
     mpfr_inits2(600, a, b, exact, got, static_cast<mpfr_ptr>(nullptr));
@@ -68,6 +76,8 @@ static int check_accuracy(int op, const std::vector<FloatFloat>& x, const std::v
             mpfr_abs(a, a, MPFR_RNDN);
             mpfr_sqrt(exact, a, MPFR_RNDN);
         }
+        // The bounds hold between 2^-100 and the overflow threshold.
+        if (!mpfr_zero_p(exact) && (mpfr_get_exp(exact) < -99 || mpfr_get_exp(exact) > 127)) continue;
         mpfr_set_flt(got, r.hi, MPFR_RNDN);
         mpfr_add_d(got, got, r.lo, MPFR_RNDN);
         mpfr_sub(got, got, exact, MPFR_RNDN);
@@ -78,7 +88,7 @@ static int check_accuracy(int op, const std::vector<FloatFloat>& x, const std::v
         } else if (!mpfr_zero_p(got)) {
             error = 1e30;
         }
-        if (static_cast<float>(r.hi + r.lo) != r.hi) error = 1e30;  // not normalized
+        if (static_cast<float>(r.hi + r.lo) != r.hi || !std::isfinite(r.lo)) error = 1e30;  // not normalized
         if (!(error <= worst)) worst = error;
     }
     mpfr_clears(a, b, exact, got, static_cast<mpfr_ptr>(nullptr));
@@ -100,6 +110,48 @@ int main() {
     int failures = 0;
     for (int op = 0; op < F_COUNT; ++op) failures += check_accuracy(op, x, y);
 
+    std::vector<FloatFloat> wx(n), wy(n);
+    for (int i = 0; i < n; ++i) {
+        wx[i] = wide_operand(rng);
+        wy[i] = wide_operand(rng);
+    }
+    // Cases that used to underflow or overflow an intermediate.
+    const float big = 0x1.fffffep+127f;
+    const FloatFloat edge[][2] = {
+        {{0x1p-126f}, {0x1.8p-126f}},          {{0x1p-125f}, {1.0f}},
+        {{big}, {0x1.003adp+0f}},              {{big, 0x1p102f}, {0x1p102f}},
+        {{big}, {1.0f, 0x1p-24f}},             {{big, -0x1p102f}, {0x1p103f}},
+        {{big, -0x1p102f}, {1.0f, 0x1p-24f}},  {{-big}, {-big}},
+    };
+    for (const auto& e : edge) {
+        wx.push_back(e[0]);
+        wy.push_back(e[1]);
+    }
+    std::printf("whole exponent range:\n");
+    for (int op = 0; op < F_COUNT; ++op) failures += check_accuracy(op, wx, wy);
+    for (size_t i = wx.size() - 8; i < wx.size(); ++i)
+        for (int op = 0; op < F_COUNT; ++op) {
+            const FloatFloat r = apply(op, wx[i], wy[i]);
+            if (std::isnan(r.hi) || std::isnan(r.lo) || std::isinf(r.lo)) {
+                std::printf("edge %zu %s gives (%g, %g) FAILED\n", i, name[op], r.hi, r.lo);
+                ++failures;
+            }
+        }
+    // Conversions from double give normalized pairs.
+    for (const double v : {1 + 3 * 0x1p-24 - 0x1p-52, 1 + 3 * 0x1p-24, 0.1, -1e-30}) {
+        const FloatFloat f(v);
+        if (static_cast<float>(f.hi + f.lo) != f.hi) {
+            std::printf("FloatFloat(%a) is not normalized FAILED\n", v);
+            ++failures;
+        }
+    }
+    const FloatFloat mz(-0.0f);
+    if (!std::signbit((mz * FloatFloat(1.0f)).hi) || !std::signbit((mz / FloatFloat(1.0f)).hi) ||
+        std::signbit(limbox::abs(mz).hi) || !std::signbit(static_cast<double>(mz))) {
+        std::printf("signed zeros FAILED\n");
+        ++failures;
+    }
+
     // Special values: the high word follows float arithmetic.
     const float inf = INFINITY;
     const float special[] = {0.0f, -0.0f, 1.0f, -2.0f, inf, -inf, NAN};
@@ -114,7 +166,7 @@ int main() {
         const float want[F_COUNT] = {a + b, a - b, a * b, a / b, std::sqrt(std::fabs(a))};
         for (int op = 0; op < F_COUNT; ++op) {
             const float got = apply(op, sx[i], sy[i]).hi;
-            if (!(got == want[op] || (std::isnan(got) && std::isnan(want[op])))) {
+            if (!((got == want[op] && std::signbit(got) == std::signbit(want[op])) || (std::isnan(got) && std::isnan(want[op])))) {
                 std::printf("special %s(%g, %g) = %g, expected %g FAILED\n", name[op], a, b, got, want[op]);
                 ++failures;
             }
@@ -124,6 +176,8 @@ int main() {
 #if defined(__CUDACC__)
     x.insert(x.end(), sx.begin(), sx.end());
     y.insert(y.end(), sy.begin(), sy.end());
+    x.insert(x.end(), wx.begin(), wx.end());
+    y.insert(y.end(), wy.begin(), wy.end());
     const int count = static_cast<int>(x.size());
     const size_t bytes = count * sizeof(FloatFloat);
     FloatFloat *dx, *dy, *dr;

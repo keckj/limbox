@@ -6,4 +6,5 @@
 #include "complex.hpp"
 #include "float.hpp"
 #include "floatfloat.hpp"
+#include "floatfloat_math.hpp"
 #include "math.hpp"

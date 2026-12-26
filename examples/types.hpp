@@ -36,6 +36,7 @@ struct Job {
 
 // One launch per precision, implemented in kernels.cu.
 void launch_step_0(const Job& job);
+void launch_step_2(const Job& job);
 void launch_step_3(const Job& job);
 void launch_step_4(const Job& job);
 void launch_step_6(const Job& job);

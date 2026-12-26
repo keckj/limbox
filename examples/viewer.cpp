@@ -133,8 +133,8 @@ void set_title(GLFWwindow* window, const App& app) {
     const int limbs = app.renderer.limbs();
     char title[256];
     std::snprintf(title, sizeof(title), "limbox - %s - span %.2e - %s %d bits%s - %d iterations%s",
-                  kind_info(app.view.kind).name, app.view.span, limbs ? "limbox" : "double",
-                  limbs ? 32 * limbs : 53, app.forced_limbs < 0 ? "" : " (forced)",
+                  kind_info(app.view.kind).name, app.view.span, limbs == 2 ? "FloatFloat" : limbs ? "limbox" : "double",
+                  limbs == 2 ? 48 : limbs ? 32 * limbs : 53, app.forced_limbs < 0 ? "" : " (forced)",
                   app.view.max_iter, app.renderer.done() ? "" : " - computing");
     glfwSetWindowTitle(window, title);
 }
@@ -188,9 +188,9 @@ void on_cursor(GLFWwindow* window, double x, double y) {
 // The character callback follows the keyboard layout (AZERTY included).
 void on_char(GLFWwindow* window, unsigned int c) {
     App& app = app_of(window);
-    const int all[] = {0, 3, 4, 6, 8, 12, 16};
+    const int all[] = {2, 0, 3, 4, 6, 8, 12, 16};
     int index = 0;
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; i < 8; ++i) {
         if (all[i] == app.renderer.limbs()) index = i;
     }
     if (c == 'd' || c == 'D') {
@@ -198,7 +198,7 @@ void on_char(GLFWwindow* window, unsigned int c) {
     } else if (c == '[') {
         app.forced_limbs = all[std::max(0, index - 1)];
     } else if (c == ']') {
-        app.forced_limbs = all[std::min(6, index + 1)];
+        app.forced_limbs = all[std::min(7, index + 1)];
     } else if (c == 'a' || c == 'A') {
         app.forced_limbs = -1;
     } else if (c == '+') {
