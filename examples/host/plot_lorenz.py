@@ -14,6 +14,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.animation import FFMpegWriter
+from scipy.interpolate import CubicSpline
 
 RUNS = ["FloatFloat", "double", "96 bits", "128 bits", "192 bits"]
 COLORS = ["#ff8a3d", "#ff4d6d", "#b388ff", "#4cc9f0", "#80ed99"]
@@ -51,7 +52,7 @@ def figure(t, points, out):
     plt.close(fig)
 
 
-def video(t, points, out, frames=600):
+def video(t, points, out, frames=1800):
     fig = plt.figure(figsize=(9.6, 5.4), dpi=100)
     fig.patch.set_facecolor("black")
     ax = fig.add_axes([0, 0, 1, 1], projection="3d")
@@ -66,19 +67,24 @@ def video(t, points, out, frames=600):
     for k, r in enumerate(shown):
         fig.text(0.03, 0.93 - 0.055 * k, names[r], color=colors[r], fontsize=13)
     clock = fig.text(0.97, 0.05, "", color="white", fontsize=13, ha="right")
+    # Smooth curves between the samples, which are too far apart for the eye.
+    fine = np.linspace(t[0], t[-1], 16 * (len(t) - 1) + 1)
+    points = {r: CubicSpline(t, points[r])(fine) for r in shown}
+    t = fine
     tail = int(np.searchsorted(t, 4.0))
-    # The three runs agree until double separates: go fast there, then slow down.
-    start, end = 25.0, 95.0
+    # Slow enough to follow the heads, around the two moments that matter: when
+    # double leaves the reference, then when 96 bits do.
+    half = frames // 2
+    times = np.concatenate([np.linspace(36, 50, half), np.linspace(72, 86, frames - half)])
     writer = FFMpegWriter(fps=30, codec="libx264", extra_args=["-pix_fmt", "yuv420p", "-crf", "24"])
     with writer.saving(fig, out, dpi=100):
-        for f in range(frames):
-            now = start + (end - start) * f / (frames - 1)
+        for f, now in enumerate(times):
             i = int(np.searchsorted(t, now))
             for r in shown:
                 p = points[r][max(0, i - tail) : i + 1]
                 tails[r].set_data_3d(p[:, 0], p[:, 1], p[:, 2])
                 heads[r].set_data_3d(p[-1:, 0], p[-1:, 1], p[-1:, 2])
-            ax.view_init(elev=18, azim=-60 + 0.15 * f)
+            ax.view_init(elev=18, azim=-60 + 0.05 * f)
             clock.set_text(f"t = {now:5.1f}")
             writer.grab_frame()
     plt.close(fig)

@@ -21,7 +21,7 @@ About 2.5 bits buy one more unit of time.
 <source src="../../media/lorenz.mp4" type="video/mp4">
 </video>
 <figcaption>double (red) and then 96 bits (blue) leave the 256 bit trajectory
-(white).</figcaption>
+(white): t = 36 to 50, then t = 72 to 86.</figcaption>
 
 ## Method
 

@@ -39,4 +39,10 @@ Each frame is computed pixel by pixel at the precision its depth needs:
 ```sh
 ./build/examples/limbox_render --deep 5 --size 960x540 --zoom 300 --out 'zoom/%04d.png'
 ffmpeg -framerate 30 -i zoom/%04d.png -c:v libx264 -pix_fmt yuv420p zoom.mp4
+python3 tools/slow_zoom.py zoom.mp4 slow.mp4 --ratio 1.2741
 ```
+
+At 30 rendered frames per second this zoom crosses three orders of magnitude per
+second. `slow_zoom.py` makes it ten times slower by computing the frames in
+between; its ratio is that of the spans of two consecutive frames,
+(home span / final span)^(1 / (frames - 1)).
