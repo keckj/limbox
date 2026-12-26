@@ -46,29 +46,51 @@ LIMBOX_INLINE int cmp_n(const uint32_t* a, const uint32_t* b) {
 }
 
 // r = a + b, returns the carry. r may alias a or b.
+// On the GPU the carry goes through the condition code register, from one
+// volatile asm statement to the next.
 template <int K>
 LIMBOX_INLINE uint32_t add_n(uint32_t* r, const uint32_t* a, const uint32_t* b) {
-    uint64_t c = 0;
+#if defined(__CUDA_ARCH__)
+    uint32_t carry;
+    asm volatile("add.cc.u32 %0,%1,%2;" : "=r"(r[0]) : "r"(a[0]), "r"(b[0]));
     LIMBOX_UNROLL
+    for (int i = 1; i < K; ++i) {
+        asm volatile("addc.cc.u32 %0,%1,%2;" : "=r"(r[i]) : "r"(a[i]), "r"(b[i]));
+    }
+    asm volatile("addc.u32 %0,0,0;" : "=r"(carry));
+    return carry;
+#else
+    uint64_t c = 0;
     for (int i = 0; i < K; ++i) {
         c += static_cast<uint64_t>(a[i]) + b[i];
         r[i] = static_cast<uint32_t>(c);
         c >>= 32;
     }
     return static_cast<uint32_t>(c);
+#endif
 }
 
 // r = a - b, returns the borrow. r may alias a or b.
 template <int K>
 LIMBOX_INLINE uint32_t sub_n(uint32_t* r, const uint32_t* a, const uint32_t* b) {
-    uint64_t borrow = 0;
+#if defined(__CUDA_ARCH__)
+    uint32_t borrow;
+    asm volatile("sub.cc.u32 %0,%1,%2;" : "=r"(r[0]) : "r"(a[0]), "r"(b[0]));
     LIMBOX_UNROLL
+    for (int i = 1; i < K; ++i) {
+        asm volatile("subc.cc.u32 %0,%1,%2;" : "=r"(r[i]) : "r"(a[i]), "r"(b[i]));
+    }
+    asm volatile("subc.u32 %0,0,0;" : "=r"(borrow));
+    return borrow & 1u;
+#else
+    uint64_t borrow = 0;
     for (int i = 0; i < K; ++i) {
         uint64_t t = static_cast<uint64_t>(a[i]) - b[i] - borrow;
         r[i] = static_cast<uint32_t>(t);
         borrow = (t >> 32) & 1u;
     }
     return static_cast<uint32_t>(borrow);
+#endif
 }
 
 // a += v, returns the carry.

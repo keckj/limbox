@@ -9,6 +9,7 @@
 #include <cmath>
 
 #include "arith.hpp"
+#include "fixed.hpp"
 #include "constants_data.hpp"
 
 #ifndef LIMBOX_GUARD_LIMBS
@@ -73,20 +74,33 @@ LIMBOX_INLINE constexpr int isqrt_constexpr(int x) {
     return r;
 }
 
+// Argument halvings before the series of expm1.
+#ifndef LIMBOX_HALVINGS
+#define LIMBOX_HALVINGS(bits) (::limbox::detail::isqrt_constexpr(bits) / 2)
+#endif
+
 // exp(t) - 1 for |t| < 0.5: argument halving, Taylor series, then
 // expm1(2 u) = expm1(u) (expm1(u) + 2), which does not lose precision.
 template <int W>
 LIMBOX_NOINLINE Float<W> expm1_series(const Float<W>& t) {
     if (!t.is_regular()) return t;
-    constexpr int halvings = isqrt_constexpr(32 * W) * 2 / 3;
+    constexpr int halvings = LIMBOX_HALVINGS(32 * W);
     const Float<W> u = mul_2exp(t, -halvings);
-    Float<W> term = u;
-    Float<W> sum = u;
-    for (uint32_t i = 2;; ++i) {
-        term = div_u32(mul(term, u), i);
-        if (!term.is_regular() || term.exp < sum.exp - 32 * W) break;
-        sum = add(sum, term);
+    // expm1(u) = u (1 + s), s = sum u^k / (k + 1)!
+    uint32_t a[W], term[W], s[W];
+    fixed_from<W>(a, u);
+    fixed_div<W>(term, a, 2u);
+    zero_n<W>(s);
+    const bool negative = u.neg != 0;
+    for (uint32_t k = 1; !is_zero_n<W>(term); ++k) {
+        if (negative && !(k & 1u)) sub_n<W>(s, s, term);
+        else add_n<W>(s, s, term);
+        fixed_mul<W>(term, term, a);
+        fixed_div<W>(term, term, k + 2u);
     }
+    // For negative u the terms alternate and s holds the opposite of the sum.
+    const Float<W> correction = mul(u, fixed_to_float<W>(s, negative));
+    Float<W> sum = add(u, correction);
     const Float<W> two = mul_2exp(Float<W>::one(), 1);
     for (int i = 0; i < halvings; ++i) sum = mul(sum, add(sum, two));
     return sum;
@@ -127,17 +141,19 @@ LIMBOX_INLINE Float<W> expm1_w(const Float<W>& x) {
 // atanh(z) = z + z^3 / 3 + z^5 / 5 + ..., for |z| below about 0.3.
 template <int W>
 LIMBOX_NOINLINE Float<W> atanh_series(const Float<W>& z) {
-    Float<W> sum = z;
-    if (!z.is_regular()) return sum;
-    const Float<W> z2 = sqr(z);
-    Float<W> p = z;
+    if (!z.is_regular()) return z;
+    uint32_t v[W], power[W], term[W], s[W];
+    fixed_from<W>(v, z);
+    fixed_mul<W>(v, v, v);
+    copy_n<W>(power, v);
+    zero_n<W>(s);
     for (uint32_t i = 3;; i += 2) {
-        p = mul(p, z2);
-        const Float<W> term = div_u32(p, i);
-        if (!term.is_regular() || term.exp < sum.exp - 32 * W) break;
-        sum = add(sum, term);
+        fixed_div<W>(term, power, i);
+        if (is_zero_n<W>(term)) break;
+        add_n<W>(s, s, term);
+        fixed_mul<W>(power, power, v);
     }
-    return sum;
+    return add(z, mul(z, fixed_to_float<W>(s, false)));
 }
 
 // x = m 2^e with m in [sqrt(1/2), sqrt(2)): returns log(m) = 2 atanh((m - 1) / (m + 1)).
@@ -219,18 +235,29 @@ LIMBOX_NOINLINE void sincos_w(const Float<W>& x, Float<W>& s, Float<W>& c) {
     }
     Float<W> sn = t;
     Float<W> cs = Float<W>::one();
-    Float<W> term = t;
     if (t.is_regular()) {
-        for (uint32_t i = 2;; ++i) {
-            term = div_u32(mul(term, t), i);
-            if (!term.is_regular() || term.exp < t.exp - 32 * W) break;
-            switch (i & 3u) {
-                case 2: cs = sub(cs, term); break;
-                case 3: sn = sub(sn, term); break;
-                case 0: cs = add(cs, term); break;
-                default: sn = add(sn, term); break;
+        // cos t = 1 - c and sin t = t (1 - s), with v = t^2,
+        // c = v / 2! - v^2 / 4! + ... and s = v / 3! - v^2 / 5! + ...
+        uint32_t v[W], term[W], part[W], c[W], s2[W];
+        fixed_from<W>(v, t);
+        fixed_mul<W>(v, v, v);
+        fixed_div<W>(term, v, 2u);
+        zero_n<W>(c);
+        zero_n<W>(s2);
+        for (uint32_t i = 1; !is_zero_n<W>(term); ++i) {
+            fixed_div<W>(part, term, 2u * i + 1u);
+            if (i & 1u) {
+                add_n<W>(c, c, term);
+                add_n<W>(s2, s2, part);
+            } else {
+                sub_n<W>(c, c, term);
+                sub_n<W>(s2, s2, part);
             }
+            fixed_mul<W>(term, part, v);
+            fixed_div<W>(term, term, 2u * i + 2u);
         }
+        cs = sub(cs, fixed_to_float<W>(c, false));
+        sn = sub(t, mul(t, fixed_to_float<W>(s2, false)));
     }
     switch (static_cast<int>(k & 3)) {
         case 0: s = sn; c = cs; break;
