@@ -151,8 +151,8 @@ LIMBOX_INLINE Float<N> recip_approx(const Float<N>& w) {
 
 // The Karp-Markstein approximations below, on M = N + 1 limbs for a value in
 // [0.5, 2], are within a few units 2^(-32 M) of the exact result: with r and
-// the first product known to a relative error e <= 2^(-16 M + 9), one step
-// leaves 3 e^2 / 2 <= 2^(-32 M - 13) plus the roundings of that step, below 32
+// the first product known to a relative error e <= 2^(-16 M - 13), one step
+// leaves 3 e^2 / 2 <= 2^(-32 M - 25) plus the roundings of that step, below 32
 // units in all (3 observed at most). So when the guard limb of N limbs is
 // farther than this margin from 0, 1/2 and 1, the approximation rounds like the
 // exact value, which is then neither representable nor a midpoint, and the

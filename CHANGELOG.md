@@ -4,6 +4,19 @@ Versions follow [semantic versioning](https://semver.org/). Each section is also
 the text of the corresponding
 [GitHub release](https://github.com/keckj/limbox/releases).
 
+## Unreleased
+
+### Added
+
+- A written proof of the directed rounding of the elementary functions, with a
+  certificate of the trigonometric argument reduction and a test that measures
+  the working error.
+
+### Fixed
+
+- 41 entries of the exponential table were one unit of their last limb (at least
+  2^-1088) below the truncated value. No wrong result is known from it.
+
 ## 1.1.0 (2026-12-26)
 
 ### Fixed

@@ -53,12 +53,15 @@ int main() {
     std::printf("#define LIMBOX_EXP_TABLE_LAST %d\n\n", EXP_LAST);
     std::printf("#define LIMBOX_EXP_TABLE \\\n");
     for (int j = -EXP_LAST; j <= EXP_LAST; ++j) {
-        mpfr_t v, m;
+        // The argument carries many more bits than the value it is truncated to.
+        mpfr_t v, m, ln2;
         mpfr_init2(v, 32 * LIMBS);
-        mpfr_init2(m, 32 * LIMBS + 32);
+        mpfr_init2(m, 32 * LIMBS + 256);
+        mpfr_init2(ln2, 32 * LIMBS + 256);
         mpfr_set_si_2exp(m, j, -7, MPFR_RNDN);
-        mpfr_const_log2(v, MPFR_RNDN);
-        mpfr_mul(m, m, v, MPFR_RNDN);
+        mpfr_const_log2(ln2, MPFR_RNDN);
+        mpfr_mul(m, m, ln2, MPFR_RNDN);
+        mpfr_clear(ln2);
         mpfr_expm1(v, m, MPFR_RNDZ);
         mpz_t z;
         mpz_init(z);

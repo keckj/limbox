@@ -13,6 +13,13 @@ add_executable(test_edges test_edges.cpp)
 target_link_libraries(test_edges PRIVATE limbox::limbox ${MPFR_LIBRARY} ${GMP_LIBRARY})
 add_test(NAME corner_cases COMMAND test_edges)
 
+add_executable(test_working_error test_working_error.cpp)
+target_link_libraries(test_working_error PRIVATE limbox::limbox ${MPFR_LIBRARY} ${GMP_LIBRARY})
+add_test(NAME working_error COMMAND test_working_error)
+
+add_test(NAME reduction_certificate
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/check_reduction.py)
+
 add_executable(test_floatfloat test_floatfloat.cpp)
 target_link_libraries(test_floatfloat PRIVATE limbox::limbox ${MPFR_LIBRARY} ${GMP_LIBRARY})
 add_test(NAME floatfloat_vs_mpfr COMMAND test_floatfloat)

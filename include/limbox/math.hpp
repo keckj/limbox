@@ -672,7 +672,8 @@ LIMBOX_NOINLINE Float<N> atan2(const Float<N>& y, const Float<N>& x, Round rnd =
                 v.neg = q.neg;
             }
         }
-        // v is off by less than q^4 relatively (the next term of the series),
+        // v is off by less than q^4 (the next term of the series) and the
+        // truncation of the quotient, relatively,
         // which may cross a boundary: in the directed modes, use the margin.
         // In nearest, v and the sticky bit settle the ties.
         if (rnd != Round::Nearest) return detail::round_outward<N, P>(v.neg != 0, v.exp + shift, v.d, 1, rnd);
