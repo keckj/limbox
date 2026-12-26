@@ -68,9 +68,40 @@ LIMBOX_INLINE void fixed_mul(uint32_t* r, const uint32_t* a, const uint32_t* b) 
     copy_n<K>(r, t);
 }
 
+#if defined(__CUDACC__)
+// ceil(2^64 / k) for 2 <= k < 1024, the divisors of the series. The high half of
+// (rem 2^32 + limb) times this number is the exact quotient, since k^2 < 2^32.
+#define LIMBOX_MU1(k) ((k) < 2 ? 0ull : ~0ull / ((k) < 2 ? 2 : (k)) + 1)
+#define LIMBOX_MU4(k) LIMBOX_MU1(k), LIMBOX_MU1((k) + 1), LIMBOX_MU1((k) + 2), LIMBOX_MU1((k) + 3)
+#define LIMBOX_MU16(k) LIMBOX_MU4(k), LIMBOX_MU4((k) + 4), LIMBOX_MU4((k) + 8), LIMBOX_MU4((k) + 12)
+#define LIMBOX_MU64(k) LIMBOX_MU16(k), LIMBOX_MU16((k) + 16), LIMBOX_MU16((k) + 32), LIMBOX_MU16((k) + 48)
+#define LIMBOX_MU256(k) LIMBOX_MU64(k), LIMBOX_MU64((k) + 64), LIMBOX_MU64((k) + 128), LIMBOX_MU64((k) + 192)
+static __constant__ unsigned long long mu_table[1024] = {LIMBOX_MU256(0), LIMBOX_MU256(256), LIMBOX_MU256(512),
+                                                        LIMBOX_MU256(768)};
+#undef LIMBOX_MU1
+#undef LIMBOX_MU4
+#undef LIMBOX_MU16
+#undef LIMBOX_MU64
+#undef LIMBOX_MU256
+#endif
+
 // r = a / k, truncated. r may alias a.
 template <int K>
 LIMBOX_INLINE void fixed_div(uint32_t* r, const uint32_t* a, uint32_t k) {
+#if defined(__CUDA_ARCH__)
+    if (k >= 2u && k < 1024u) {
+        const unsigned long long mu = mu_table[k];
+        uint32_t rest = 0u;
+        LIMBOX_UNROLL
+        for (int i = K - 1; i >= 0; --i) {
+            const unsigned long long w = (static_cast<unsigned long long>(rest) << 32) | a[i];
+            const uint32_t q = static_cast<uint32_t>(__umul64hi(w, mu));
+            rest = a[i] - q * k;
+            r[i] = q;
+        }
+        return;
+    }
+#endif
     const int shift = clz32(k);
     const uint32_t d = k << shift;
     const uint32_t inverse = reciprocal(d);
