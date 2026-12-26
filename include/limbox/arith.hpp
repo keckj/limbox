@@ -125,11 +125,29 @@ LIMBOX_INLINE Float<N> recip_approx(const Float<N>& w) {
     return r;
 }
 
+// The Karp-Markstein approximations below, on M = N + 1 limbs for a value in
+// [0.5, 2], are within a few units 2^(-32 M) of the exact result: with r and
+// the first product known to a relative error e <= 2^(-16 M + 9), one step
+// leaves 3 e^2 / 2 <= 2^(-32 M - 13) plus the roundings of that step, below 32
+// units in all (3 observed at most). So when the guard limb of N limbs is
+// farther than this margin from 0, 1/2 and 1, the approximation rounds like the
+// exact value, which is then neither representable nor a midpoint, and the
+// exact correction can be skipped. About one case in 16000 needs it.
+inline constexpr uint32_t rounding_margin = 0x10000u;
+
+LIMBOX_INLINE bool far_from_boundary(uint32_t guard) {
+    const uint32_t tail = guard & 0x7fffffffu;
+    return tail > rounding_margin && tail < 0x80000000u - rounding_margin;
+}
+
 // q = floor(a * 2^(32 (N + 1)) / b) on N + 2 limbs, for normalized mantissas a
 // and b. Returns true when the division has a remainder.
 // Same result as divrem_normalized, from a few multiplications instead of a
 // long division: much faster on the GPU as the precision grows.
-template <int N>
+// With Shortcut, when the approximation is far from any rounding boundary, q is
+// that approximation instead of the floor, with a true remainder flag: it rounds
+// to the same N limbs.
+template <int N, bool Shortcut = false>
 LIMBOX_INLINE bool quotient_by_reciprocal(uint32_t* q, const uint32_t* a, const uint32_t* b) {
     constexpr int M = N + 1;
     Float<N> fa = Float<N>::special(Kind::Finite, false);
@@ -151,6 +169,15 @@ LIMBOX_INLINE bool quotient_by_reciprocal(uint32_t* q, const uint32_t* a, const 
     copy_n<M>(s, y.d);
     if (y.exp > 0) shl_n<M + 1>(s, y.exp);
     else shr_n<M + 1>(s, -y.exp);
+
+    // The guard limb after normalization by the caller, a shift of 31 or 32.
+    if (Shortcut && s[M] <= 1u && (s[M] != 0u || (s[M - 1] >> 31) != 0u)) {
+        const uint32_t guard = s[M] ? (s[1] << 31) | (s[0] >> 1) : s[0];
+        if (far_from_boundary(guard)) {
+            copy_n<M + 1>(q, s);
+            return true;
+        }
+    }
 
     // Exact correction so that 0 <= X - s b < b.
     constexpr int W = M + 1 + N;
@@ -217,7 +244,7 @@ LIMBOX_NOINLINE Float<N> div(const Float<N>& a, const Float<N>& b, Round rnd = R
     uint32_t q[N + 2];
     bool sticky = false;
     if constexpr (by_reciprocal) {
-        sticky = detail::quotient_by_reciprocal<N>(q, a.d, b.d);
+        sticky = detail::quotient_by_reciprocal<N, true>(q, a.d, b.d);
     } else {
         uint32_t u[2 * N + 2];
         detail::zero_n<2 * N + 2>(u);
@@ -410,6 +437,8 @@ LIMBOX_NOINLINE Float<N> sqrt(const Float<N>& a, Round rnd = Round::Nearest) {
     const Float<M> r(detail::rsqrt_approx(Float<M / 2 + 1>(w)));
     Float<M> y = mul(w, r);
     y = add(y, mul_2exp(mul(r, sub(w, sqr(y))), -1));
+    if (y.exp == 0 && detail::far_from_boundary(y.d[0]))
+        return detail::round_pack<N, M>(false, e / 2, y.d, true, rnd);
 
     uint32_t s[M];
     if (y.exp > 0) {

@@ -257,7 +257,8 @@ static void review_two() {
             [&](mpfr_ptr out, mpfr_rnd_t mode) { mpfr_pow(out, ain.v.v, bin.v.v, mode); });
 }
 
-// The GPU divides through the reciprocal: same quotient as the long division.
+// The GPU divides through the reciprocal: same quotient as the long division,
+// and the shortcut of div rounds like it.
 template <int N>
 void quotients(int cases) {
     Generator gen(99 + N);
@@ -276,6 +277,20 @@ void quotients(int cases) {
         const bool remainder = !limbox::detail::is_zero_n<N>(u);
         const bool sticky = limbox::detail::quotient_by_reciprocal<N>(got, a.d, b.d);
         if (sticky != remainder || limbox::detail::cmp_n<N + 2>(got, want) != 0) ++bad;
+
+        uint32_t fast[N + 2];
+        const bool inexact = limbox::detail::quotient_by_reciprocal<N, true>(fast, a.d, b.d);
+        auto rounded = [](const uint32_t* q, bool rest, bool negative, Round mode) {
+            uint32_t t[N + 2];
+            limbox::detail::copy_n<N + 2>(t, q);
+            const int lz = limbox::detail::clz_n<N + 2>(t);
+            limbox::detail::shl_n<N + 2>(t, lz);
+            return limbox::detail::round_pack<N, N + 2>(negative, 32 - lz, t, rest, mode);
+        };
+        for (Round mode : {Round::Nearest, Round::TowardZero, Round::Up, Round::Down, Round::Away}) {
+            const bool negative = (i & 1) != 0;
+            if (!identical(rounded(fast, inexact, negative, mode), rounded(want, remainder, negative, mode))) ++bad;
+        }
     }
     if (bad) {
         std::printf("FAILED: %ld quotients differ with %d limbs\n", bad, N);
