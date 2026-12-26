@@ -1,0 +1,67 @@
+site_name: limbox
+site_description: MPFR-like multiprecision floating point numbers for CUDA
+site_url: https://keckj.github.io/limbox/
+repo_url: https://github.com/keckj/limbox
+repo_name: keckj/limbox
+copyright: limbox is released under the MIT license
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: black
+      accent: deep orange
+      toggle: {icon: material/weather-sunny, name: Light mode}
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: black
+      accent: deep orange
+      toggle: {icon: material/weather-night, name: Dark mode}
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+
+extra_css:
+  - stylesheets/extra.css
+
+plugins:
+  - search
+  - glightbox:
+      effect: fade
+      zoomable: true
+      draggable: false
+      skip_classes: [no-zoom]
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.snippets: {base_path: ["."], check_paths: true}
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - User guide:
+      - Numbers and rounding: guide/numbers.md
+      - Accuracy and limits: guide/accuracy.md
+      - On the GPU: guide/gpu.md
+      - Complex numbers: guide/complex.md
+      - FloatFloat, 48 bits: guide/floatfloat.md
+      - Decimal input and output: guide/io.md
+  - Examples:
+      - Overview: examples.md
+      - Gallery of fractals: examples/fractals.md
+      - Zoom videos: examples/zooms.md
+      - Trusting a chaotic trajectory: examples/lorenz.md
+      - When double is completely wrong: examples/pitfalls.md
+      - The interactive viewer: examples/viewer.md
+  - Performance: performance.md
+  - API reference: api.md
+  - Changelog: changelog.md

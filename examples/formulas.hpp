@@ -200,4 +200,82 @@ struct SineFormula {
     }
 };
 
+// Infinite power tower p^p^p^..., iterated as z <- exp(z log p).
+struct TetrationFormula {
+    template <class R>
+    static LIMBOX_HD void init(Complex<R>& z, const Complex<R>&) {
+        z = {R(1.0), R(0.0)};
+    }
+    template <class R>
+    static LIMBOX_HD bool step(Complex<R>& z, const Complex<R>& p, int n, Pixel& out) {
+        const Complex<R> w = z * log(p);
+        const double re = to_double(w.re);
+        if (re < 40.0) {
+            z = exp(w);
+            return false;
+        }
+        out = {static_cast<float>(n + 40.0 / ::fmin(re, 1e30)), 1};
+        return true;
+    }
+};
+
+// Julia set of z^2 - 1 / (16 z^2), a map of McMullen.
+struct McMullenFormula {
+    template <class R>
+    static LIMBOX_HD void init(Complex<R>& z, const Complex<R>& p) {
+        z = p;
+    }
+    template <class R>
+    static LIMBOX_HD bool step(Complex<R>& z, const Complex<R>&, int n, Pixel& out) {
+        const Complex<R> q = sqr(z);
+        // 1 / (16 q) = conj(q) / (16 |q|^2)
+        const R inv = R(0.0625) / norm(q);
+        z = {q.re - q.re * inv, q.im + q.im * inv};
+        const double r2 = abs2(to_double(z.re), to_double(z.im));
+        if (r2 < 1e8) return false;
+        out = {static_cast<float>(n + 1 - ::log2(::fmin(::log(r2), 1e30) / ::log(1e8))), 1};
+        return true;
+    }
+};
+
+// Newton's method on z^8 + 15 z^4 - 16, whose roots are the four fourth roots
+// of 1 and of -16.
+struct FlowerFormula {
+    template <class R>
+    static LIMBOX_HD void init(Complex<R>& z, const Complex<R>& p) {
+        z = p;
+    }
+    static LIMBOX_HD int root(double re, double im) {
+        if (re * re + im * im < 2.0) {
+            if (::fabs(re) > ::fabs(im)) return re > 0.0 ? 1 : 3;
+            return im > 0.0 ? 2 : 4;
+        }
+        if (re > 0.0) return im > 0.0 ? 5 : 8;
+        return im > 0.0 ? 6 : 7;
+    }
+    template <class R>
+    static LIMBOX_HD bool step(Complex<R>& z, const Complex<R>&, int n, Pixel& out) {
+        const Complex<R> z2 = sqr(z);
+        const Complex<R> z3 = z2 * z;
+        const Complex<R> z4 = sqr(z2);
+        // f = z^4 (z^4 + 15) - 16 and f' = 4 z^3 (2 z^4 + 15)
+        Complex<R> a = z4;
+        a.re = a.re + R(15.0);
+        Complex<R> f = z4 * a;
+        f.re = f.re - R(16.0);
+        const Complex<R> b = {R(8.0) * z4.re + R(60.0), R(8.0) * z4.im};
+        const Complex<R> d = z3 * b;
+        const R inv = R(1.0) / norm(d);
+        const Complex<R> t = f * Complex<R>{d.re, R(0.0) - d.im};
+        const Complex<R> delta = {t.re * inv, t.im * inv};
+        z = z - delta;
+        const double d2 = abs2(to_double(delta.re), to_double(delta.im));
+        if (!(d2 < 1e-12)) return false;
+        const double s = d2 > 0.0 ? ::log2(::log(d2) / ::log(1e-12)) : 1.0;
+        out = {static_cast<float>(n + 1 - ::fmin(s, 1.0)),
+               root(to_double(z.re), to_double(z.im))};
+        return true;
+    }
+};
+
 }  // namespace fractal

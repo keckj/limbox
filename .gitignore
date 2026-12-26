@@ -1,3 +1,5 @@
 build*/
+site/
 *.o
 *.ppm
+docs/media/*.mp4

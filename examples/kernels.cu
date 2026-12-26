@@ -94,6 +94,9 @@ void FRACTAL_CAT(launch_step_, FRACTAL_LIMBS)(const Job& job) {
         case Collatz: launch<CollatzFormula>(job); break;
         case Exponential: launch<ExponentialFormula>(job); break;
         case Sine: launch<SineFormula>(job); break;
+        case Tetration: launch<TetrationFormula>(job); break;
+        case McMullen: launch<McMullenFormula>(job); break;
+        case Flower: launch<FlowerFormula>(job); break;
         default: break;
     }
 }

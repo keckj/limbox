@@ -34,6 +34,9 @@ const KindInfo infos[KindCount] = {
     {"collatz", 0.0, 0.0, 8.0, 300},
     {"exponential", 0.0, 0.0, 10.0, 300},
     {"sine", 0.0, 0.0, 10.0, 200},
+    {"tetration", 0.0, 0.0, 9.0, 300},
+    {"mcmullen", 0.0, 0.0, 3.0, 300},
+    {"flower", 0.0, 0.0, 5.0, 200},
 };
 
 __device__ float fract(float x) { return x - floorf(x); }
@@ -60,14 +63,17 @@ __global__ void colorize_kernel(const Pixel* image, std::uint32_t* rgba, int wid
     if (p.cls != 0) {
         const float t = 0.28f * sqrtf(fmaxf(p.value, 0.0f));
         const bool basins = kind == Newton || kind == Nova;
-        if (basins) {
+        if (kind == Flower) {
+            const float light = 0.55f + 0.45f * cosf(2.7f * sqrtf(fmaxf(p.value, 0.0f)));
+            color = palette(0.125f * (p.cls - 1) + 0.03f * t, 0.0f, 4.19f, 2.09f, light);
+        } else if (basins) {
             // One hue per root, bands for the number of iterations.
             const float hue = p.cls == 1 ? 0.02f : p.cls == 2 ? 0.35f : p.cls == 3 ? 0.62f : 0.85f;
             const float light = 0.5f + 0.5f * (0.5f + 0.5f * cosf(2.7f * sqrtf(p.value)));
             color = palette(hue + 0.04f * t, 0.0f, 4.19f, 2.09f, light);
         } else if (kind == Magnet && p.cls == 2) {
             color = palette(t + 0.5f, 3.4f, 2.6f, 1.6f, 0.8f);
-        } else if (kind == Collatz || kind == Exponential) {
+        } else if (kind == Collatz || kind == Exponential || kind == Tetration) {
             // Few iterations separate neighbouring regions: cycle faster.
             color = palette(0.11f * p.value, 3.14f, 3.77f, 4.40f, 1.0f);
         } else {

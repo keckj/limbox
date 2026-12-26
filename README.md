@@ -3,6 +3,8 @@
 MPFR-like multiprecision floating point numbers for CUDA: header only, fixed
 precision, no allocation, usable in kernels and in plain C++17.
 
+**[Documentation and examples](https://keckj.github.io/limbox/)**
+
 ![A view at 1e-31 in double precision (left) and with limbox (right)](docs/double_vs_limbox.jpg)
 
 *The parameter plane of exp(z) + c, on a view 3.5e-31 wide: double precision
@@ -182,6 +184,9 @@ implemented, and direct high precision iteration is the straightforward way.
 |   5 | `collatz`     | (2 + 7z - (2 + 5z) cos πz) / 4                 |
 |   6 | `exponential` | exp(z) + c                                     |
 |   7 | `sine`        | Julia set of (1 + 0.4i) sin z                  |
+|   8 | `tetration`   | c^c^c^..., as z ← exp(z log c)                 |
+|   9 | `mcmullen`    | Julia set of z² - 1 / (16 z²)                  |
+|   0 | `flower`      | Newton's method on z^8 + 15 z^4 - 16           |
 
 The precision follows the zoom: `FloatFloat` while it resolves the pixels, then
 `double`, then 96, 128, 192, 256, 384 or 512 bits.
@@ -195,7 +200,7 @@ The precision follows the zoom: `FloatFloat` while it resolves the pixels, then
 ./build/examples/limbox_render --fractal nova --explore 1e-40 --seed 3
 ```
 
-In the viewer: wheel to zoom, drag to move, `1`-`7` to choose the fractal, `V`
+In the viewer: wheel to zoom, drag to move, `1`-`9` and `0` to choose the fractal, `V`
 for the deep views, `D` to see what double precision would give, `+`/`-` for
 the iterations, `H` for the full list.
 
@@ -214,9 +219,16 @@ All views are far beyond double precision; the coordinates are in
 | ![collatz](docs/collatz.jpg) collatz, 1e-31 | ![exponential](docs/exponential.jpg) exponential, 1e-31 |
 | ![sine](docs/sine.jpg) sine, 1e-31 | ![nova at 1e-100](docs/nova_1e-100.jpg) nova, 1e-100 |
 
-As a sanity check of the automatic precision, each view above was also rendered
-at 512 bits: at 1e-31 (192 bits) at most 0.04 % of the pixels differ, at 1e-100
-(384 bits) 1.5 %. In double precision, 72 to 100 % of the pixels are wrong.
+As a sanity check of the automatic precision, each view was also rendered at 512
+bits: at 1e-31 (192 bits) at most 0.5 % of the pixels differ, at 1e-100 (384
+bits) 1.5 %. In double precision, 72 to 100 % of the pixels are wrong.
+
+## Other examples
+
+`limbox_lorenz` measures how long a chaotic trajectory can be trusted in each
+precision, `limbox_pitfalls` runs three classic computations where `double` is
+completely wrong. Both run on the CPU. See the
+[documentation](https://keckj.github.io/limbox/examples/).
 
 ## License
 

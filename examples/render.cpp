@@ -25,8 +25,10 @@ void usage() {
     std::puts(
         "limbox_render [--fractal name] [--re x] [--im y] [--span w] [--iter n]\n"
         "              [--size WxH] [--ss factor] [--limbs 0|2|3|4|6|8|12|16] [--out file.png]\n"
-        "              [--explore target_span] [--seed n] [--deep preset]\n"
-        "fractals: mandelbrot newton nova magnet collatz exponential sine\n"
+        "              [--explore target_span] [--seed n] [--deep preset] [--zoom frames]\n"
+        "fractals: mandelbrot newton nova magnet collatz exponential sine tetration mcmullen flower\n"
+        "--zoom writes frames from the whole plane down to the view; --out is then a printf\n"
+        "pattern such as zoom/%04d.png.\n"
         "--limbs 0 forces double precision, 2 FloatFloat (48 bits); the default follows the zoom depth.");
 }
 
@@ -104,6 +106,44 @@ View explore(View view, double target, unsigned seed) {
     return view;
 }
 
+// Renders a view with ss x ss samples per pixel; empty on a CUDA error.
+std::vector<std::uint32_t> render(Renderer& renderer, const View& view, int limbs, int width,
+                                  int height, int ss) {
+    const int w = width * ss, h = height * ss;
+    renderer.resize(w, h);
+    renderer.start(view, limbs, false);
+    renderer.finish();
+
+    std::uint32_t* device = nullptr;
+    if (cudaMalloc(&device, sizeof(std::uint32_t) * w * h) != cudaSuccess) return {};
+    renderer.colorize(device);
+    std::vector<std::uint32_t> large(static_cast<std::size_t>(w) * h);
+    if (cudaMemcpy(large.data(), device, sizeof(std::uint32_t) * w * h, cudaMemcpyDeviceToHost) !=
+        cudaSuccess) {
+        return {};
+    }
+    cudaFree(device);
+
+    std::vector<std::uint32_t> small(static_cast<std::size_t>(width) * height);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            std::uint32_t sum[3] = {0, 0, 0};
+            for (int j = 0; j < ss; ++j) {
+                for (int i = 0; i < ss; ++i) {
+                    const std::uint32_t c = large[(y * ss + j) * w + x * ss + i];
+                    for (int k = 0; k < 3; ++k) sum[k] += (c >> (8 * k)) & 0xff;
+                }
+            }
+            std::uint32_t c = 0xff000000u;
+            for (int k = 0; k < 3; ++k) c |= (sum[k] / (ss * ss)) << (8 * k);
+            small[y * width + x] = c;
+        }
+    }
+    return small;
+}
+
+int bits(int limbs) { return limbs == 2 ? 48 : limbs ? 32 * limbs : 53; }
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -111,6 +151,7 @@ int main(int argc, char** argv) {
     int width = 1280, height = 720, ss = 2, limbs = -1;
     double target = 0;
     unsigned seed = 1;
+    int frames = 0;
     std::string out, re, im;
     double span = 0;
     int iter = 0;
@@ -159,6 +200,8 @@ int main(int argc, char** argv) {
             }
         } else if (a == "--out") {
             out = v;
+        } else if (a == "--zoom") {
+            frames = std::atoi(v);
         } else if (a == "--explore") {
             target = std::atof(v);
         } else if (a == "--seed") {
@@ -183,41 +226,32 @@ int main(int argc, char** argv) {
     if (out.empty()) out = std::string(kind_info(view.kind).name) + ".png";
 
     Renderer renderer;
-    const int w = width * ss, h = height * ss;
-    renderer.resize(w, h);
-    renderer.start(view, limbs, false);
-    renderer.finish();
-
-    std::uint32_t* device = nullptr;
-    if (cudaMalloc(&device, sizeof(std::uint32_t) * w * h) != cudaSuccess) return 2;
-    renderer.colorize(device);
-    std::vector<std::uint32_t> large(static_cast<std::size_t>(w) * h);
-    if (cudaMemcpy(large.data(), device, sizeof(std::uint32_t) * w * h, cudaMemcpyDeviceToHost) !=
-        cudaSuccess) {
-        return 2;
-    }
-    cudaFree(device);
-
-    std::vector<std::uint32_t> small(static_cast<std::size_t>(width) * height);
-    for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            std::uint32_t sum[3] = {0, 0, 0};
-            for (int j = 0; j < ss; ++j) {
-                for (int i = 0; i < ss; ++i) {
-                    const std::uint32_t c = large[(y * ss + j) * w + x * ss + i];
-                    for (int k = 0; k < 3; ++k) sum[k] += (c >> (8 * k)) & 0xff;
-                }
+    if (frames > 1) {
+        // Geometric zoom from the whole plane to the view, whose centre stays fixed.
+        const View home = home_view(view.kind);
+        for (int k = 0; k < frames; ++k) {
+            const double t = static_cast<double>(k) / (frames - 1);
+            View step = view;
+            step.span = home.span * std::pow(view.span / home.span, t);
+            step.max_iter = static_cast<int>(home.max_iter + t * (view.max_iter - home.max_iter));
+            char name[1024];
+            std::snprintf(name, sizeof(name), out.c_str(), k);
+            const auto image = render(renderer, step, limbs, width, height, ss);
+            if (image.empty() || !write_png(name, image, width, height)) {
+                std::fprintf(stderr, "cannot write %s\n", name);
+                return 1;
             }
-            std::uint32_t c = 0xff000000u;
-            for (int k = 0; k < 3; ++k) c |= (sum[k] / (ss * ss)) << (8 * k);
-            small[y * width + x] = c;
+            std::fprintf(stderr, "%s: span %.2e, %d bits\n", name, step.span, bits(renderer.limbs()));
         }
+        return 0;
     }
-    if (!write_png(out, small, width, height)) {
+    const auto image = render(renderer, view, limbs, width, height, ss);
+    if (image.empty()) return 2;
+    if (!write_png(out, image, width, height)) {
         std::fprintf(stderr, "cannot write %s\n", out.c_str());
         return 1;
     }
     std::printf("%s: %s, %d bits, %.0f ms\n", out.c_str(), kind_info(view.kind).name,
-                renderer.limbs() == 2 ? 48 : renderer.limbs() ? 32 * renderer.limbs() : 53, renderer.elapsed_ms());
+                bits(renderer.limbs()), renderer.elapsed_ms());
     return 0;
 }

@@ -1,0 +1,27 @@
+.md-grid {
+  max-width: 1440px;
+}
+
+.md-typeset img,
+.md-typeset video {
+  border-radius: 8px;
+}
+
+.md-typeset video {
+  width: 100%;
+}
+
+.md-typeset figcaption {
+  max-width: none;
+  font-size: 0.68rem;
+  color: var(--md-default-fg-color--light);
+}
+
+.md-typeset .grid.cards > ul > li {
+  border-radius: 8px;
+}
+
+.md-typeset table:not([class]) {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+}

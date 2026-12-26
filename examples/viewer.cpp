@@ -27,7 +27,8 @@ namespace {
 const char* help =
     "mouse wheel   zoom at the cursor\n"
     "left drag     move\n"
-    "1 ... 7       mandelbrot newton nova magnet collatz exponential sine\n"
+    "1 ... 9, 0    mandelbrot newton nova magnet collatz exponential sine tetration\n"
+    "              mcmullen flower\n"
     "V             next deep view (presets)\n"
     "D             toggle forced double precision (to compare when zoomed in)\n"
     "[ ] / A       force fewer or more limbs / back to automatic\n"
@@ -232,8 +233,10 @@ void on_key(GLFWwindow* window, int key, int, int action, int) {
     if (key == GLFW_KEY_ESCAPE) glfwSetWindowShouldClose(window, 1);
     // Number row and keypad, independent of the layout.
     int digit = -1;
-    if (key >= GLFW_KEY_1 && key < GLFW_KEY_1 + KindCount) digit = key - GLFW_KEY_1;
-    if (key >= GLFW_KEY_KP_1 && key < GLFW_KEY_KP_1 + KindCount) digit = key - GLFW_KEY_KP_1;
+    if (key >= GLFW_KEY_1 && key <= GLFW_KEY_9) digit = key - GLFW_KEY_1;
+    if (key >= GLFW_KEY_KP_1 && key <= GLFW_KEY_KP_9) digit = key - GLFW_KEY_KP_1;
+    if (key == GLFW_KEY_0 || key == GLFW_KEY_KP_0) digit = 9;
+    static_assert(KindCount == 10, "one digit key per fractal");
     if (digit >= 0) {
         app.view = home_view(digit);
         app.dirty = true;

@@ -1,0 +1,95 @@
+# Gallery of fractals
+
+Every pixel is iterated at full precision. Deep zoomers for the Mandelbrot set
+usually avoid that with *perturbation theory*; with divisions, exponentials or
+trigonometric functions it becomes delicate or is simply not implemented.
+
+For each formula: the whole set, then a view about 31 orders of magnitude
+deeper, where double precision shows nothing but noise. The coordinates are in
+[`examples/presets.hpp`](https://github.com/keckj/limbox/blob/main/examples/presets.hpp).
+
+## Mandelbrot
+
+z² + c, the reference case.
+
+| whole set | 1e-31, `--deep 0` |
+|:-:|:-:|
+| ![mandelbrot](../media/home_mandelbrot.jpg) | ![mandelbrot at 1e-31](../media/deep_mandelbrot.jpg) |
+
+## Newton
+
+Newton's method on z³ - 1.
+
+| whole set | 1e-31, `--deep 1` |
+|:-:|:-:|
+| ![newton](../media/home_newton.jpg) | ![newton at 1e-31](../media/deep_newton.jpg) |
+
+## Nova
+
+z - (z³ - 1) / 3z² + c.
+
+| whole set | 1e-31, `--deep 2` |
+|:-:|:-:|
+| ![nova](../media/home_nova.jpg) | ![nova at 1e-31](../media/deep_nova.jpg) |
+
+## Magnet
+
+((z² + c - 1) / (2z + c - 2))².
+
+| whole set | 1e-31, `--deep 3` |
+|:-:|:-:|
+| ![magnet](../media/home_magnet.jpg) | ![magnet at 1e-31](../media/deep_magnet.jpg) |
+
+## Collatz
+
+(2 + 7z - (2 + 5z) cos πz) / 4, the 3n + 1 map on the complex plane.
+
+| whole set | 1e-31, `--deep 4` |
+|:-:|:-:|
+| ![collatz](../media/home_collatz.jpg) | ![collatz at 1e-31](../media/deep_collatz.jpg) |
+
+## Exponential
+
+exp(z) + c.
+
+| whole set | 1e-31, `--deep 5` |
+|:-:|:-:|
+| ![exponential](../media/home_exponential.jpg) | ![exponential at 1e-31](../media/deep_exponential.jpg) |
+
+## Sine
+
+Julia set of (1 + 0.4i) sin z.
+
+| whole set | 1e-31, `--deep 6` |
+|:-:|:-:|
+| ![sine](../media/home_sine.jpg) | ![sine at 1e-31](../media/deep_sine.jpg) |
+
+## Tetration
+
+The power tower c^c^c^..., iterated as z ← exp(z log c).
+
+| whole set | 1e-31, `--deep 8` |
+|:-:|:-:|
+| ![tetration](../media/home_tetration.jpg) | ![tetration at 1e-31](../media/deep_tetration.jpg) |
+
+## McMullen
+
+Julia set of z² - 1 / (16 z²).
+
+| whole set | 1e-31, `--deep 9` |
+|:-:|:-:|
+| ![mcmullen](../media/home_mcmullen.jpg) | ![mcmullen at 1e-31](../media/deep_mcmullen.jpg) |
+
+## Flower
+
+Newton's method on z^8 + 15 z^4 - 16, one hue per root.
+
+| whole set | 1e-31, `--deep 10` |
+|:-:|:-:|
+| ![flower](../media/home_flower.jpg) | ![flower at 1e-31](../media/deep_flower.jpg) |
+
+## Nova at 1e-100
+
+384 bits, `--deep 7`.
+
+![nova at 1e-100](../media/deep_nova_100.jpg)

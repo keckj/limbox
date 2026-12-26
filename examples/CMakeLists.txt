@@ -1,3 +1,6 @@
+add_executable(limbox_hello hello.cu)
+target_link_libraries(limbox_hello PRIVATE limbox::limbox)
+
 # Fractal examples: one CUDA object per precision so that they build in parallel.
 find_package(PNG)
 if(NOT PNG_FOUND)
