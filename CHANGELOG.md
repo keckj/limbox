@@ -8,6 +8,11 @@ the text of the corresponding
 
 ### Added
 
+- `limbox/eigen.hpp`: `limbox::Float<N>` as an Eigen scalar.
+- limbox compiles under NVRTC.
+- Pseudospectra example, with Eigen compiled at run time.
+- Documentation: formulas in LaTeX, performance charts drawn by
+  `tools/plot_docs.py`; `limbox_bench --csv`.
 - A certificate of the trigonometric argument reduction and a test that
   measures the working error of the elementary functions.
 

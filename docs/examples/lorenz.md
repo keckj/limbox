@@ -1,19 +1,23 @@
 # Trusting a chaotic trajectory
 
-The Lorenz system is the textbook case of chaos: two trajectories that differ by
-a tiny amount separate exponentially, roughly like exp(0.9 t). A rounding error
-is such a tiny amount. Past some time, what the computer draws still looks like
-a Lorenz trajectory, but it is not the one that was asked for.
+The Lorenz system is the textbook case of chaos:
+
+\[ \dot x = \sigma (y - x), \qquad \dot y = x (\rho - z) - y, \qquad \dot z = x y - \beta z . \]
+
+Two trajectories that differ by a tiny amount separate exponentially,
+\(\|\delta(t)\| \approx \|\delta(0)\|\, e^{\lambda t}\) with \(\lambda \approx 0.9\). A rounding
+error is such a tiny amount, \(2^{-p}\) with \(p\) bits, so the computed trajectory
+is only the right one up to about
+
+\[ t^\star \approx \frac{p \ln 2}{\lambda} . \]
+
+Past that time, what the computer draws still looks like a Lorenz trajectory,
+but it is not the one that was asked for.
 
 ![x(t) in FloatFloat, double, 96, 128 and 192 bits](../media/lorenz.png)
 
-| precision | stays within 1 of the reference until |
-|:----------|--------------------------------------:|
-| `FloatFloat` (48 bits) | t = 41 |
-| `double` (53 bits) | t = 41 |
-| `Float<3>` (96 bits) | t = 77 |
-| `Float<4>` (128 bits) | t = 100 |
-| `Float<6>` (192 bits) | beyond t = 130 |
+![Time for which each precision stays within 1 of the reference](../media/lorenz_horizon_light.svg#only-light)
+![Time for which each precision stays within 1 of the reference](../media/lorenz_horizon_dark.svg#only-dark)
 
 About 2.5 bits buy one more unit of time.
 

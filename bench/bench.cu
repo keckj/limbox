@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include <limbox/limbox.hpp>
@@ -105,6 +106,10 @@ __global__ void native_kernel(int iterations, uint32_t* sink) {
     sink[i] = static_cast<uint32_t>(__double_as_longlong(static_cast<double>(x)));
 }
 
+// With --csv DIR, the same figures as CSV files, for the charts of the doc.
+static std::FILE* throughput_csv = nullptr;
+static std::FILE* native_csv = nullptr;
+
 // Returns operations per second.
 template <class Launch>
 double measure(Launch launch, int threads) {
@@ -139,6 +144,8 @@ void bench_native(uint32_t* sink, int threads, std::integer_sequence<int, OPS...
         [&](int n) { native_kernel<limbox::FloatFloat, OPS><<<threads / 128, 128>>>(n, sink); }, threads)...};
     const double fp64[] = {measure(
         [&](int n) { native_kernel<double, OPS><<<threads / 128, 128>>>(n, sink); }, threads)...};
+    for (int op = 0; native_csv && op < B_COUNT; ++op)
+        std::fprintf(native_csv, "%s,%.1f,%.1f\n", bench_name[op], ff[op] * 1e-6, fp64[op] * 1e-6);
     std::printf("\n| op     | FloatFloat (Mop/s) | double (Mop/s) | ratio |\n");
     std::printf("|:-------|-------------------:|---------------:|------:|\n");
     for (int op = 0; op < B_COUNT; ++op) {
@@ -186,12 +193,25 @@ void bench_precision(uint32_t* sink, int threads, bool cpu, std::integer_sequenc
         std::printf("| %4d | %-6s | %12.1f |", 32 * N, bench_name[op], gpu[op] * 1e-6);
         if (cpu) std::printf(" %10.2f | %7.0fx |", ref * 1e-6, gpu[op] / ref);
         std::printf("\n");
+        if (throughput_csv)
+            std::fprintf(throughput_csv, "%d,%s,%.1f,%.3f\n", 32 * N, bench_name[op], gpu[op] * 1e-6, ref * 1e-6);
     }
     std::fflush(stdout);
 }
 
 int main(int argc, char** argv) {
     const bool cpu = !(argc > 1 && std::strcmp(argv[1], "--no-cpu") == 0);
+    if (argc > 2 && std::strcmp(argv[1], "--csv") == 0) {
+        const std::string dir = argv[2];
+        throughput_csv = std::fopen((dir + "/throughput.csv").c_str(), "w");
+        native_csv = std::fopen((dir + "/floatfloat.csv").c_str(), "w");
+        if (!throughput_csv || !native_csv) {
+            std::fprintf(stderr, "cannot write in %s\n", dir.c_str());
+            return 1;
+        }
+        std::fprintf(throughput_csv, "bits,op,gpu_mops,mpfr_mops\n");
+        std::fprintf(native_csv, "op,floatfloat_mops,double_mops\n");
+    }
     cudaDeviceProp prop;
     CUDA_CHECK(cudaGetDeviceProperties(&prop, 0));
     const int threads = prop.multiProcessorCount * 2048;
@@ -202,8 +222,13 @@ int main(int argc, char** argv) {
     std::printf("|-----:|:-------|-------------:|%s\n", cpu ? "-----------:|--------:|" : "");
     constexpr auto ops = std::make_integer_sequence<int, B_COUNT>{};
     bench_precision<2>(sink, threads, cpu, ops);
+    bench_precision<3>(sink, threads, cpu, ops);
     bench_precision<4>(sink, threads, cpu, ops);
+    bench_precision<5>(sink, threads, cpu, ops);
+    bench_precision<6>(sink, threads, cpu, ops);
     bench_precision<8>(sink, threads, cpu, ops);
+    bench_precision<10>(sink, threads, cpu, ops);
+    bench_precision<12>(sink, threads, cpu, ops);
     bench_precision<16>(sink, threads, cpu, ops);
     bench_native(sink, threads, ops);
     CUDA_CHECK(cudaFree(sink));

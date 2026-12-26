@@ -21,6 +21,10 @@ subnormals and no exception flags.
 Any `N` works for the arithmetic. The tabulated constants allow `N` up to about
 128 for the elementary functions, tested up to 32.
 
+A finite nonzero value is
+
+\[ x = (-1)^s \; 2^{e} \sum_{i=0}^{N-1} d_i \, 2^{32 (i - N)}, \qquad \tfrac12 \le |x|\,2^{-e} < 1 . \]
+
 ## Construction and conversion
 
 ```cpp
@@ -38,7 +42,12 @@ or [read it from a string](io.md).
 
 ## Rounding modes
 
-Operators round to nearest. The named functions take an optional mode:
+Operators round to nearest. A rounding \(\circ\) to \(p = 32N\) bits satisfies,
+for a result \(r\) in range,
+
+\[ \circ(r) = r\,(1 + \delta), \qquad |\delta| \le \begin{cases} 2^{-p} & \text{to nearest,}\\ 2^{1-p} & \text{directed.} \end{cases} \]
+
+The named functions take an optional mode:
 
 ```cpp
 auto z = limbox::div(x, y, limbox::Round::Down);

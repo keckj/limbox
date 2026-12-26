@@ -92,16 +92,14 @@ Needs `libmpfr-dev`; CUDA is optional (`-DLIMBOX_CUDA=OFF` to skip it).
 
 ## Performance
 
-RTX 5090 against MPFR on one core of an i7-9700K, in millions of operations per
-second (`build/bench/limbox_bench`). The GPU figures are the aggregate
-throughput of many independent threads, not the latency of one operation.
+RTX 5090 against MPFR on one core of an i7-9700K, on a logarithmic scale
+(`build/bench/limbox_bench`). The GPU figures are the aggregate throughput of
+many independent threads, not the latency of one operation.
 
-| bits | add GPU / CPU | mul GPU / CPU | div GPU / CPU | sqrt GPU / CPU | exp GPU / CPU | sincos GPU / CPU |
-|-----:|-------------:|-------------:|-------------:|-------------:|-------------:|-------------:|
-|   64 | 1229778 / 114 | 957217 / 74 | 99482 / 77 | 41825 / 69 | 11806 / 1.16 | 9679 / 0.93 |
-|  128 | 897633 / 81 | 431773 / 37 | 54399 / 24 | 20540 / 9.5 | 7037 / 0.82 | 5304 / 0.65 |
-|  256 | 525589 / 51 | 150430 / 24 | 10180 / 12 | 9900 / 6.5 | 3039 / 0.50 | 2096 / 0.42 |
-|  512 | 265646 / 52 | 40686 / 15 | 3270 / 8.1 | 3200 / 4.0 | 778 / 0.28 | 513 / 0.26 |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/perf_throughput_dark.svg">
+  <img alt="Throughput from 64 to 512 bits, limbox on the GPU against MPFR" src="docs/media/perf_throughput_light.svg">
+</picture>
 
 ### Against CAMPARY
 
@@ -110,14 +108,10 @@ an unevaluated sum of floating point terms. Same GPU, same dependent chains,
 with its fast (not certified) operators, its default. Speed of limbox divided by
 speed of CAMPARY, above 1 when limbox is faster:
 
-| limbox   | CAMPARY            |  add |  mul |  div | sqrt |
-|---------:|:-------------------|-----:|-----:|-----:|-----:|
-|  96 bits | 4 floats, 96 bits  |  2.9 |  2.9 |  1.4 |  1.1 |
-| 128 bits | 5 floats, 120 bits |  3.3 |  3.3 |   13 |  5.3 |
-|  96 bits | 2 doubles, 106 bits|   17 |  7.9 |  2.8 |  3.0 |
-| 160 bits | 3 doubles, 159 bits|   55 |   39 |   19 |  6.3 |
-| 224 bits | 4 doubles, 212 bits|   72 |   42 |  6.7 |  8.3 |
-| 416 bits | 8 doubles, 424 bits|  109 |   97 |   23 |   20 |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/perf_campary_dark.svg">
+  <img alt="Speed of limbox relative to CAMPARY" src="docs/media/perf_campary_light.svg">
+</picture>
 
 The double expansions pay the FP64 rate of a consumer GPU (1/64 of FP32): on a
 GPU with fast FP64 these ratios would be far smaller. CAMPARY reaches its
@@ -138,15 +132,10 @@ A gaming GPU runs FP64 at 1/64 of its FP32 rate. `limbox::FloatFloat`, an
 unevaluated sum of two floats, gives about 48 bits (against 53 for `double`)
 using FP32 and integers only:
 
-| RTX 5090, millions per second | `FloatFloat` | `double` | `Float<2>` |
-|:------------------------------|-------------:|---------:|-----------:|
-| add                           |      1438852 |   780057 |    1229778 |
-| mul                           |      1912464 |   796048 |     957217 |
-| div                           |      1057461 |   108660 |      99482 |
-| sqrt                          |      1186112 |   104339 |      41825 |
-| exp                           |       123821 |    55224 |      11806 |
-| log                           |        72066 |    28879 |      13750 |
-| sincos                        |        73760 |    44975 |       9679 |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/perf_floatfloat_dark.svg">
+  <img alt="Throughput of FloatFloat, double and Float<2>" src="docs/media/perf_floatfloat_light.svg">
+</picture>
 
 It has the functions listed above for `Float<N>` (arithmetic, rounding to
 integers, elementary functions, `Complex<FloatFloat>`, decimal conversions with
@@ -227,6 +216,13 @@ bits) 1.5 %. In double precision, 72 to 100 % of the pixels are wrong.
 precision, `limbox_pitfalls` runs three classic computations where `double` is
 completely wrong. Both run on the CPU. See the
 [documentation](https://keckj.github.io/limbox/examples/).
+
+With [eigen-nvrtc](https://github.com/keckj/eigen-nvrtc) and
+`-DLIMBOX_EIGEN_DIR=...`, `limbox_pseudospectrum` draws the pseudospectra of a
+non normal matrix, in `double` and in 128 bits, from a kernel compiled at run
+time ([page](https://keckj.github.io/limbox/examples/pseudospectra/)).
+
+![Pseudospectrum in double (left) and Float<4> (right)](docs/media/pseudospectrum_limacon.jpg)
 
 ## License
 

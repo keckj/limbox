@@ -1,0 +1,6 @@
+label,t
+FloatFloat (48 bits),41
+double (53 bits),41
+Float<3> (96 bits),77
+Float<4> (128 bits),100
+Float<6> (192 bits),130

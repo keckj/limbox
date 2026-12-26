@@ -10,7 +10,9 @@ deeper, where double precision shows nothing but noise. The coordinates are in
 
 ## Mandelbrot
 
-z² + c, the reference case.
+\[ z_{n+1} = z_n^2 + c \]
+
+The reference case.
 
 | whole set | 1e-31, `--deep 0` |
 |:-:|:-:|
@@ -18,7 +20,9 @@ z² + c, the reference case.
 
 ## Newton
 
-Newton's method on z³ - 1.
+Newton's method on \(z^3 - 1\):
+
+\[ z_{n+1} = z_n - \frac{z_n^3 - 1}{3 z_n^2} \]
 
 | whole set | 1e-31, `--deep 1` |
 |:-:|:-:|
@@ -26,7 +30,7 @@ Newton's method on z³ - 1.
 
 ## Nova
 
-z - (z³ - 1) / 3z² + c.
+\[ z_{n+1} = z_n - \frac{z_n^3 - 1}{3 z_n^2} + c \]
 
 | whole set | 1e-31, `--deep 2` |
 |:-:|:-:|
@@ -34,7 +38,7 @@ z - (z³ - 1) / 3z² + c.
 
 ## Magnet
 
-((z² + c - 1) / (2z + c - 2))².
+\[ z_{n+1} = \left( \frac{z_n^2 + c - 1}{2 z_n + c - 2} \right)^{2} \]
 
 | whole set | 1e-31, `--deep 3` |
 |:-:|:-:|
@@ -42,7 +46,9 @@ z - (z³ - 1) / 3z² + c.
 
 ## Collatz
 
-(2 + 7z - (2 + 5z) cos πz) / 4, the 3n + 1 map on the complex plane.
+The \(3n + 1\) map on the complex plane:
+
+\[ z_{n+1} = \tfrac14 \left( 2 + 7 z_n - (2 + 5 z_n) \cos \pi z_n \right) \]
 
 | whole set | 1e-31, `--deep 4` |
 |:-:|:-:|
@@ -50,7 +56,7 @@ z - (z³ - 1) / 3z² + c.
 
 ## Exponential
 
-exp(z) + c.
+\[ z_{n+1} = e^{z_n} + c \]
 
 | whole set | 1e-31, `--deep 5` |
 |:-:|:-:|

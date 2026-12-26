@@ -24,6 +24,10 @@ theme:
     - content.code.copy
     - search.highlight
 
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+
 extra_css:
   - stylesheets/extra.css
 
@@ -43,6 +47,7 @@ markdown_extensions:
   - toc: {permalink: true}
   - pymdownx.highlight
   - pymdownx.superfences
+  - pymdownx.arithmatex: {generic: true}
   - pymdownx.snippets: {base_path: ["."], check_paths: true}
 
 nav:
@@ -61,6 +66,7 @@ nav:
       - Zoom videos: examples/zooms.md
       - Trusting a chaotic trajectory: examples/lorenz.md
       - When double is completely wrong: examples/pitfalls.md
+      - Pseudospectra with Eigen: examples/pseudospectra.md
       - The interactive viewer: examples/viewer.md
   - Performance: performance.md
   - API reference: api.md

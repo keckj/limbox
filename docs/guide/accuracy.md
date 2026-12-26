@@ -4,24 +4,28 @@
 
 `add`, `sub`, `mul`, `sqr`, `div`, `sqrt`, `cbrt`, `fma`, `fms`, `mul_u32` and
 `div_u32` are correctly rounded: the result is the exact value rounded in the
-requested mode. `floor`, `ceil`, `round`, `roundeven`, `trunc`, `frac`, `fmin`,
+requested mode:
+
+\[ \texttt{add}(x, y, \circ) = \circ(x + y), \qquad \texttt{fma}(x, y, z, \circ) = \circ(x y + z), \quad \dots \]
+
+`floor`, `ceil`, `round`, `roundeven`, `trunc`, `frac`, `fmin`,
 `fmax`, `copysign` and `mul_2exp` are exact.
 
 ## Elementary functions
 
-They are evaluated with 64 extra bits and rounded once.
+They are evaluated with 64 extra bits and rounded once. Writing \(y = f(x)\) for
+the exact value and \(\hat y\) for the returned one:
 
-- `Nearest`: the error is at most about half a unit in the last place. In rare
-  hard cases, very close to a midpoint, the result is the other neighbour of the
-  exact value.
-- Directed modes (`Up`, `Down`, `TowardZero`, `Away`): the result is on the
-  requested side of the exact value, at most one unit in the last place away
-  from the correctly rounded one. The two only differ when the exact value is
-  within about 2^-32 ulp of a representable number.
+- `Nearest`: \(|\hat y - y| \lesssim \tfrac12\,\mathrm{ulp}(y)\). In rare hard cases,
+  very close to a midpoint, the result is the other neighbour of the exact value.
+- Directed modes: the result is on the requested side of the exact value, for
+  instance \(\hat y \ge y\) with `Up`, at most one unit in the last place away from
+  the correctly rounded one. The two only differ when \(y\) is within about
+  \(2^{-32}\) ulp of a representable number.
 
 ## Interval arithmetic
 
-Round the lower bound with `Round::Down` and the upper bound with `Round::Up`:
+For an increasing function, \(f([a, b]) \subseteq [\,\nabla f(a),\ \Delta f(b)\,]\): round the lower bound with `Round::Down` and the upper bound with `Round::Up`:
 this works with the arithmetic and with the elementary functions.
 
 ```cpp
