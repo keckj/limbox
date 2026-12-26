@@ -53,13 +53,12 @@ auto z = limbox::div(x, y, limbox::Round::Down);
 
 ### Accuracy and limits
 
-- Elementary functions are evaluated with 64 extra bits and rounded once. They
-  are not proven correctly rounded: in rare hard cases the error can reach
-  about half an ulp in `Nearest`.
+- Elementary functions are evaluated with 64 extra bits and rounded once. In
+  `Nearest` the error is at most about half an ulp; in rare hard cases the
+  result is not the correctly rounded one but its neighbour.
 - In directed modes their result is on the requested side of the exact value,
   within one ulp of the correctly rounded one, so `Float<N>` can be used for
-  interval arithmetic. The error margin behind it is tested against MPFR, not
-  machine checked.
+  interval arithmetic. The error margin behind it is tested against MPFR.
 - `sin`, `cos` and `tan` return NaN for |x| >= 2^63.
 - Precision is a multiple of 32 bits, fixed at compile time. The tabulated
   constants allow `N` up to about 128 for the elementary functions (tested up
