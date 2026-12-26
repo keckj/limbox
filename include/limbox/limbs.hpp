@@ -240,31 +240,34 @@ LIMBOX_INLINE void mul_nm(uint32_t* r, const uint32_t* a, const uint32_t* b) {
 template <int K>
 LIMBOX_INLINE void sqr_n(uint32_t* r, const uint32_t* a) {
 #if defined(__CUDA_ARCH__)
+    // Cross products once, then doubled with a single shift, then the diagonal
+    // added with one carry chain.
     uint32_t c0 = 0, c1 = 0, c2 = 0;
+    r[0] = 0;
     LIMBOX_UNROLL
-    for (int k = 0; k < 2 * K - 1; ++k) {
-        // Cross products of the column, counted twice, then the diagonal term.
-        uint32_t d0 = 0, d1 = 0, d2 = 0;
+    for (int k = 1; k < 2 * K - 2; ++k) {
         LIMBOX_UNROLL
         for (int i = 0; i < K; ++i) {
             const int j = k - i;
-            if (j > i && j < K) mac(d0, d1, d2, a[i], a[j]);
+            if (j > i && j < K) mac(c0, c1, c2, a[i], a[j]);
         }
-        d2 = (d2 << 1) | (d1 >> 31);
-        d1 = (d1 << 1) | (d0 >> 31);
-        d0 <<= 1;
-        if (!(k & 1)) mac(d0, d1, d2, a[k / 2], a[k / 2]);
-        asm("add.cc.u32 %0,%0,%3;\n\t"
-            "addc.cc.u32 %1,%1,%4;\n\t"
-            "addc.u32 %2,%2,%5;"
-            : "+r"(c0), "+r"(c1), "+r"(c2)
-            : "r"(d0), "r"(d1), "r"(d2));
         r[k] = c0;
         c0 = c1;
         c1 = c2;
         c2 = 0;
     }
-    r[2 * K - 1] = c0;
+    if constexpr (K > 1) r[2 * K - 2] = c0;
+    r[2 * K - 1] = K > 1 ? c1 : 0;
+    LIMBOX_UNROLL
+    for (int k = 2 * K - 1; k > 0; --k) r[k] = (r[k] << 1) | (r[k - 1] >> 31);
+    r[0] <<= 1;
+    asm volatile("mad.lo.cc.u32 %0,%1,%1,%0;" : "+r"(r[0]) : "r"(a[0]));
+    asm volatile("madc.hi.cc.u32 %0,%1,%1,%0;" : "+r"(r[1]) : "r"(a[0]));
+    LIMBOX_UNROLL
+    for (int i = 1; i < K; ++i) {
+        asm volatile("madc.lo.cc.u32 %0,%1,%1,%0;" : "+r"(r[2 * i]) : "r"(a[i]));
+        asm volatile("madc.hi.cc.u32 %0,%1,%1,%0;" : "+r"(r[2 * i + 1]) : "r"(a[i]));
+    }
 #else
     zero_n<2 * K>(r);
     LIMBOX_UNROLL
