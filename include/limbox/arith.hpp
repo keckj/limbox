@@ -111,12 +111,36 @@ LIMBOX_INLINE Float<N> sqr(const Float<N>& a, Round rnd = Round::Nearest) {
 
 namespace detail {
 
+// w of 1 or 2 limbs as a pair of floats hi + lo, without any FP64.
+template <int N>
+LIMBOX_INLINE void float_pair(const Float<N>& w, float& hi, float& lo) {
+    uint64_t t = static_cast<uint64_t>(w.d[N - 1]) << 32;
+    if constexpr (N > 1) t |= w.d[N - 2];
+    const uint64_t u = t >> 2;
+    const float h = static_cast<float>(u);
+    const float l = static_cast<float>(static_cast<long long>(u - static_cast<uint64_t>(h)));
+    const float scale = std::ldexp(1.0f, static_cast<int>(w.exp) - 62);
+    hi = h * scale;
+    lo = l * scale;
+}
+
+// r0 + c, with r0 in [1, 2] and c small, as a Float.
+template <int N>
+LIMBOX_INLINE Float<N> from_pair(float r0, float c) {
+    const long long s = static_cast<long long>(r0 * 0x1p61f) + static_cast<long long>(c * 0x1p61f);
+    return mul_2exp(Float<N>(s), -61);
+}
+
 // 1 / w for w in [0.5, 1], with a relative error of a few ulps.
 template <int N>
 LIMBOX_INLINE Float<N> recip_approx(const Float<N>& w) {
     Float<N> r;
     if constexpr (N <= 2) {
-        r = Float<N>(1.0 / to_double(w));
+        float hi, lo;
+        float_pair(w, hi, lo);
+        const float r0 = 1.0f / hi;
+        const float e = std::fma(-hi, r0, 1.0f) - lo * r0;
+        r = from_pair<N>(r0, r0 * e);
         if constexpr (N == 2) r = add(r, mul(r, sub(Float<N>::one(), mul(w, r))));
     } else {
         r = Float<N>(recip_approx(Float<N / 2 + 1>(w)));
@@ -330,7 +354,19 @@ template <int N>
 LIMBOX_INLINE Float<N> rsqrt_approx(const Float<N>& w) {
     Float<N> r;
     if constexpr (N <= 2) {
-        r = Float<N>(1.0 / std::sqrt(to_double(w)));
+        float hi, lo;
+        float_pair(w, hi, lo);
+#if defined(__CUDA_ARCH__)
+        const float r0 = ::rsqrtf(hi);
+#else
+        const float r0 = 1.0f / std::sqrt(hi);
+#endif
+        const float p = r0 * r0;
+        const float pe = std::fma(r0, r0, -p);
+        const float q = hi * p;
+        const float qe = std::fma(hi, p, -q);
+        const float e = ((1.0f - q) - qe) - hi * pe - lo * p;
+        r = from_pair<N>(r0, 0.5f * r0 * e);
         if constexpr (N == 2) {
             const Float<N> residual = sub(Float<N>::one(), mul(w, sqr(r)));
             r = add(r, mul_2exp(mul(r, residual), -1));
@@ -444,6 +480,9 @@ LIMBOX_NOINLINE Float<N> sqrt(const Float<N>& a, Round rnd = Round::Nearest) {
     if (y.exp > 0) {
         LIMBOX_UNROLL
         for (int i = 0; i < M; ++i) s[i] = 0xffffffffu;
+    } else if (y.exp < 0) {
+        detail::zero_n<M>(s);
+        s[M - 1] = 0x80000000u;
     } else {
         detail::copy_n<M>(s, y.d);
     }
