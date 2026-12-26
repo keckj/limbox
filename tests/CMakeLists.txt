@@ -13,10 +13,19 @@ add_executable(test_edges test_edges.cpp)
 target_link_libraries(test_edges PRIVATE limbox::limbox ${MPFR_LIBRARY} ${GMP_LIBRARY})
 add_test(NAME corner_cases COMMAND test_edges)
 
+add_executable(test_floatfloat test_floatfloat.cpp)
+target_link_libraries(test_floatfloat PRIVATE limbox::limbox ${MPFR_LIBRARY} ${GMP_LIBRARY})
+add_test(NAME floatfloat_vs_mpfr COMMAND test_floatfloat)
+
 if(LIMBOX_HAS_CUDA)
+    configure_file(test_floatfloat.cpp ${CMAKE_CURRENT_BINARY_DIR}/test_floatfloat_gpu.cu COPYONLY)
+    add_executable(test_floatfloat_gpu ${CMAKE_CURRENT_BINARY_DIR}/test_floatfloat_gpu.cu)
+    target_link_libraries(test_floatfloat_gpu PRIVATE limbox::limbox ${MPFR_LIBRARY} ${GMP_LIBRARY})
+    add_test(NAME floatfloat_gpu COMMAND test_floatfloat_gpu)
+
     # One translation unit per precision, so that they compile in parallel.
     set(gpu_sources test_gpu.cu)
-    foreach(n 1 2 4 8 16)
+    foreach(n 1 2 4 7 8 16)
         set(unit ${CMAKE_CURRENT_BINARY_DIR}/gpu_kernels_${n}.cu)
         file(CONFIGURE OUTPUT ${unit} CONTENT "#include \"gpu_kernels.cuh\"\nLIMBOX_TEST_INSTANTIATE(${n})\n")
         list(APPEND gpu_sources ${unit})

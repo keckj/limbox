@@ -38,6 +38,7 @@ __global__ void kernel(double* out) {
 - `limbox::Complex<T>` over `Float<N>` or `double` (`limbox/complex.hpp`):
   arithmetic, `norm`, `abs`, `arg`, `conj`, `sqrt`, `exp`, `log`, `sin`, `cos`.
 - Decimal input and output on the host (`limbox/io.hpp`).
+- `limbox::FloatFloat`: a fast 48 bit pair of floats, see below.
 
 Operators (`+ - * /`, comparisons) round to nearest. The named functions take
 an optional rounding mode:
@@ -94,11 +95,57 @@ second (`build/bench/limbox_bench`). The GPU figures are the aggregate
 throughput of many independent threads, not the latency of one operation.
 
 | bits | add GPU / CPU | mul GPU / CPU | div GPU / CPU | sqrt GPU / CPU | exp GPU / CPU | sincos GPU / CPU |
-|-----:|--------------:|--------------:|--------------:|---------------:|--------------:|-----------------:|
-|   64 |  976600 / 121 | 1157390 / 79  |    81720 / 78 |     29430 / 70 |   3949 / 1.22 |      2677 / 1.00 |
-|  128 |   573550 / 83 |  442530 / 37  |    47660 / 25 |     18940 / 10 |   2365 / 0.83 |      1435 / 0.67 |
-|  256 |   313550 / 54 |  149550 / 26  |     5563 / 12 |     10130 / 6.8 |  1046 / 0.55 |       588 / 0.45 |
-|  512 |   136920 / 53 |   43120 / 16  |     1952 / 8  |      2734 / 4.2 |   331 / 0.30 |       154 / 0.27 |
+|-----:|-------------:|-------------:|-------------:|-------------:|-------------:|-------------:|
+|   64 | 1130069 / 114 | 1107270 / 74 | 78802 / 77 | 29496 / 69 | 7293 / 1.16 | 6492 / 0.93 |
+|  128 | 708812 / 81 | 464440 / 37 | 47614 / 24 | 19801 / 9.5 | 4163 / 0.82 | 3729 / 0.65 |
+|  256 | 380538 / 51 | 133554 / 24 | 7955 / 12 | 10356 / 6.5 | 1935 / 0.50 | 1511 / 0.42 |
+|  512 | 175372 / 52 | 39298 / 15 | 2634 / 8.1 | 3018 / 4.0 | 641 / 0.28 | 362 / 0.26 |
+
+### Against CAMPARY
+
+[CAMPARY](https://homepages.laas.fr/mmjoldes/campary/) represents a number as
+an unevaluated sum of floating point terms. Same GPU, same dependent chains,
+with its fast (not certified) operators, its default. Speed of limbox divided by
+speed of CAMPARY, above 1 when limbox is faster:
+
+| limbox   | CAMPARY            |  add |  mul |  div | sqrt |
+|---------:|:-------------------|-----:|-----:|-----:|-----:|
+|  96 bits | 4 floats, 96 bits  |  2.3 |  3.2 |  1.1 |  0.5 |
+| 128 bits | 5 floats, 120 bits |  3.1 |  3.4 |  9.6 |  6.6 |
+|  96 bits | 2 doubles, 106 bits|   13 |  7.9 |  2.3 |  1.3 |
+| 160 bits | 3 doubles, 159 bits|   45 |   39 |   15 |  7.1 |
+| 224 bits | 4 doubles, 212 bits|   55 |   44 |  6.7 |   10 |
+| 416 bits | 8 doubles, 424 bits|   86 |  105 |   22 |   24 |
+
+The double expansions pay the FP64 rate of a consumer GPU (1/64 of FP32): on a
+GPU with fast FP64 these ratios would be far smaller. CAMPARY reaches its
+nominal precision within a few bits on random operands, but it does not round
+correctly and has the exponent range of its base type. It is faster than limbox
+for square roots around 96 bits, and far faster at 48 bits (see below).
+
+To reproduce, get the CAMPARY sources (GPL, not part of this repository), then:
+
+```sh
+cmake -B build -DCAMPARY_DIR=/path/to/CAMPARY
+cmake --build build --target limbox_vs_campary_float limbox_vs_campary_double
+```
+
+## 48 bits: FloatFloat
+
+Below 64 bits, a pair of floats is the better tool. `limbox::FloatFloat`
+(`limbox/floatfloat.hpp`) provides `+ - * /`, `sqrt`, `sqr`, `abs` and
+comparisons:
+
+| millions per second | add     | mul     | div    | sqrt   |
+|:--------------------|--------:|--------:|-------:|-------:|
+| `FloatFloat`        | 1997254 | 3161766 |  944952 |  787007 |
+| `Float<2>`          | 1130069 | 1107270 |   78802 |   29496 |
+
+It is a different kind of number: the exponent range of `float`, no rounding
+modes, no elementary functions, and error bounds instead of correct rounding (at
+most 3, 3, 5, 16 and 25/8 units of 2^-48 for add, sub, mul, div and sqrt, as
+long as the result stays above 2^-100 and nothing overflows). Do not compile
+with `-use_fast_math`.
 
 ## Fractal examples
 
@@ -151,8 +198,8 @@ All views are far beyond double precision; the coordinates are in
 | ![sine](docs/sine.jpg) sine, 1e-31 | ![nova at 1e-100](docs/nova_1e-100.jpg) nova, 1e-100 |
 
 As a sanity check of the automatic precision, each view above was also rendered
-at 512 bits: at 1e-31 (192 bits) at most 0.01 % of the pixels differ, at 1e-100
-(384 bits) 0.3 %. In double precision, 72 to 100 % of the pixels are wrong.
+at 512 bits: at 1e-31 (192 bits) at most 0.04 % of the pixels differ, at 1e-100
+(384 bits) 1.5 %. In double precision, 72 to 100 % of the pixels are wrong.
 
 ## License
 

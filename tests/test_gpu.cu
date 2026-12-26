@@ -67,6 +67,7 @@ int main(int argc, char** argv) {
     run<1>(arithmetic, functions);
     run<2>(arithmetic, functions);
     run<4>(arithmetic, functions);
+    run<7>(arithmetic / 2, functions / 2);
     run<8>(arithmetic / 2, functions / 2);
     run<16>(arithmetic / 4, functions / 4);
 

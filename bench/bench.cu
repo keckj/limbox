@@ -68,16 +68,37 @@ __global__ void bench_kernel(int iterations, uint32_t* sink) {
     sink[i] = x.d[N - 1];
 }
 
+// The same chain for FloatFloat.
+template <int OP>
+__global__ void floatfloat_kernel(int iterations, uint32_t* sink) {
+    using limbox::FloatFloat;
+    const uint32_t i = blockIdx.x * blockDim.x + threadIdx.x;
+    FloatFloat x(1.0 + (i * 2654435761u + 1u) * 0x1p-32);
+    const FloatFloat y(1.0 + (i * 2654435761u + 12345u) * 0x1p-32);
+    for (int k = 0; k < iterations; ++k) {
+        if constexpr (OP == B_ADD) x = x + y;
+        else if constexpr (OP == B_MUL) x = x * y;
+        else if constexpr (OP == B_DIV) x = y / x;
+        else x = limbox::sqrt(x * y);
+        // Back to [1, 2).
+        const int e = (__float_as_int(x.hi) >> 23) & 0xff;
+        const float scale = __int_as_float((254 - e) << 23);
+        x.hi *= scale;
+        x.lo *= scale;
+    }
+    sink[i] = __float_as_int(x.hi);
+}
+
 // Returns operations per second.
-template <int N, int OP>
-double bench_gpu(uint32_t* sink, int threads) {
+template <class Launch>
+double measure(Launch launch, int threads) {
     int iterations = 8;
     for (;;) {
         cudaEvent_t start, stop;
         CUDA_CHECK(cudaEventCreate(&start));
         CUDA_CHECK(cudaEventCreate(&stop));
         CUDA_CHECK(cudaEventRecord(start));
-        bench_kernel<N, OP><<<threads / 128, 128>>>(iterations, sink);
+        launch(iterations);
         CUDA_CHECK(cudaEventRecord(stop));
         CUDA_CHECK(cudaEventSynchronize(stop));
         float ms = 0;
@@ -89,6 +110,18 @@ double bench_gpu(uint32_t* sink, int threads) {
         }
         iterations *= 2;
     }
+}
+
+template <int N, int OP>
+double bench_gpu(uint32_t* sink, int threads) {
+    return measure([&](int n) { bench_kernel<N, OP><<<threads / 128, 128>>>(n, sink); }, threads);
+}
+
+template <int OP>
+void bench_floatfloat(uint32_t* sink, int threads) {
+    const double gpu =
+        measure([&](int n) { floatfloat_kernel<OP><<<threads / 128, 128>>>(n, sink); }, threads);
+    std::printf("| FF   | %-6s | %12.1f |\n", bench_name[OP], gpu * 1e-6);
 }
 
 template <int N>
@@ -149,6 +182,10 @@ int main(int argc, char** argv) {
     bench_precision<4>(sink, threads, cpu, ops);
     bench_precision<8>(sink, threads, cpu, ops);
     bench_precision<16>(sink, threads, cpu, ops);
+    bench_floatfloat<B_ADD>(sink, threads);
+    bench_floatfloat<B_MUL>(sink, threads);
+    bench_floatfloat<B_DIV>(sink, threads);
+    bench_floatfloat<B_SQRT>(sink, threads);
     CUDA_CHECK(cudaFree(sink));
     return 0;
 }

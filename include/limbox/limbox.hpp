@@ -5,4 +5,5 @@
 #include "arith.hpp"
 #include "complex.hpp"
 #include "float.hpp"
+#include "floatfloat.hpp"
 #include "math.hpp"

@@ -177,7 +177,7 @@ LIMBOX_INLINE bool quotient_by_reciprocal(uint32_t* q, const uint32_t* a, const 
 
 // Precision, in limbs, from which the GPU divides through the reciprocal.
 #ifndef LIMBOX_NEWTON_DIV_LIMBS
-#define LIMBOX_NEWTON_DIV_LIMBS 8
+#define LIMBOX_NEWTON_DIV_LIMBS 7
 #endif
 
 template <int N>
