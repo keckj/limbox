@@ -51,3 +51,19 @@ if(LIMBOX_HAS_CUDA)
     target_link_libraries(test_gpu PRIVATE limbox::limbox ${MPFR_LIBRARY} ${GMP_LIBRARY})
     add_test(NAME gpu_vs_mpfr COMMAND test_gpu)
 endif()
+
+# NVRTC and Eigen: needs https://github.com/keckj/eigen-nvrtc.
+set(LIMBOX_EIGEN_DIR "" CACHE PATH "Root of eigen-nvrtc, to test and build the NVRTC examples")
+if(LIMBOX_HAS_CUDA AND LIMBOX_EIGEN_DIR)
+    find_package(CUDAToolkit REQUIRED)
+    list(GET CUDAToolkit_INCLUDE_DIRS 0 LIMBOX_CUDA_INCLUDE)
+    add_executable(test_nvrtc test_nvrtc.cpp)
+    target_include_directories(test_nvrtc PRIVATE ${PROJECT_SOURCE_DIR}/examples
+        ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES} ${LIMBOX_EIGEN_DIR})
+    target_compile_definitions(test_nvrtc PRIVATE
+        LIMBOX_INCLUDE="${PROJECT_SOURCE_DIR}/include" EIGEN_INCLUDE="${LIMBOX_EIGEN_DIR}"
+        CUDA_INCLUDE="${LIMBOX_CUDA_INCLUDE}" TEST_INCLUDE="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(test_nvrtc PRIVATE limbox::limbox CUDA::nvrtc CUDA::cuda_driver)
+    set_source_files_properties(test_nvrtc.cpp PROPERTIES COMPILE_OPTIONS "-x;c++")
+    add_test(NAME nvrtc_eigen COMMAND test_nvrtc)
+endif()

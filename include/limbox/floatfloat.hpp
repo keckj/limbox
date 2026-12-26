@@ -14,7 +14,9 @@
 // flushes denormals and replaces sqrtf and the division by approximations.
 #pragma once
 
+#if !defined(__CUDACC_RTC__)
 #include <math.h>
+#endif
 
 #include "float.hpp"
 #include "arith.hpp"

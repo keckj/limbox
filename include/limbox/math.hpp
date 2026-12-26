@@ -8,8 +8,6 @@
 // SPDX-License-Identifier: MIT
 #pragma once
 
-#include <cmath>
-
 #include "arith.hpp"
 #include "fixed.hpp"
 #include "constants_data.hpp"
@@ -22,12 +20,14 @@
 namespace limbox {
 namespace detail {
 
+#if !defined(__CUDACC_RTC__)
 inline constexpr uint32_t pi_host[] = {LIMBOX_pi_LIMBS};
 inline constexpr uint32_t two_over_pi_host[] = {LIMBOX_two_over_pi_LIMBS};
 inline constexpr uint32_t ln2_host[] = {LIMBOX_ln2_LIMBS};
 inline constexpr uint32_t log_table_host[] = {LIMBOX_LOG_TABLE};
 inline constexpr uint32_t exp_table_host[] = {LIMBOX_EXP_TABLE};
 inline constexpr uint32_t ln10_host[] = {LIMBOX_ln10_LIMBS};
+#endif
 #if defined(__CUDACC__)
 static __constant__ uint32_t pi_device[] = {LIMBOX_pi_LIMBS};
 static __constant__ uint32_t two_over_pi_device[] = {LIMBOX_two_over_pi_LIMBS};
