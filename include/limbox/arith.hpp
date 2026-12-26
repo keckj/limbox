@@ -190,14 +190,32 @@ LIMBOX_NOINLINE Float<N> div(const Float<N>& a, const Float<N>& b, Round rnd = R
         if (a.is_zero()) return b.is_zero() ? Float<N>::nan() : Float<N>::zero(negative);
         return Float<N>::inf(negative);
     }
-    // q = floor(a.d * 2^(32 (N + 1)) / b.d), N + 2 limbs.
-    uint32_t q[N + 2];
-    bool sticky = false;
 #if defined(__CUDA_ARCH__)
     constexpr bool by_reciprocal = N >= LIMBOX_NEWTON_DIV_LIMBS;
 #else
     constexpr bool by_reciprocal = false;
 #endif
+    if constexpr (N >= 2 && !by_reciprocal) {
+        // Short long division: j = [a.d >= b.d] normalizes the N limb quotient
+        // floor(a.d 2^(32 N - j) / b.d), and the remainder rounds it.
+        const bool j = detail::cmp_n<N>(a.d, b.d) >= 0;
+        uint32_t u[2 * N];
+        detail::zero_n<2 * N>(u);
+        detail::copy_n<N>(u + N, a.d);
+        if (j) detail::shr_n<2 * N>(u, 1);
+        uint32_t s[N + 1];
+        detail::divrem_normalized<2 * N - 1, N>(s + 1, u, b.d);
+        const bool exact = detail::is_zero_n<N>(u);
+        const bool carry = (u[N - 1] >> 31) != 0;
+        detail::shl_n<N>(u, 1);
+        const int half = carry ? 1 : detail::cmp_n<N>(u, b.d);
+        s[0] = half >= 0 ? 0x80000000u : 0u;
+        const int64_t e = static_cast<int64_t>(a.exp) - b.exp + (j ? 1 : 0);
+        return detail::round_pack<N, N + 1>(negative, e, s, !exact && half != 0, rnd);
+    }
+    // q = floor(a.d * 2^(32 (N + 1)) / b.d), N + 2 limbs.
+    uint32_t q[N + 2];
+    bool sticky = false;
     if constexpr (by_reciprocal) {
         sticky = detail::quotient_by_reciprocal<N>(q, a.d, b.d);
     } else {

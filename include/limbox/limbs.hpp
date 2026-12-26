@@ -327,7 +327,8 @@ LIMBOX_INLINE uint32_t div_2by1(uint32_t u1, uint32_t u0, uint32_t d, uint32_t v
     return q1;
 }
 
-// Knuth algorithm D. u[M + 1] holds the dividend (u[M] == 0 on entry) and ends
+// Knuth algorithm D. u[M + 1] holds the dividend (the number in its top V limbs
+// u[M - V + 1 .. M] must be below v on entry, as it is when u[M] == 0) and ends
 // up holding the remainder in its low V limbs. v[V] must have its top bit set.
 // q receives M - V + 1 limbs.
 template <int M, int V>
