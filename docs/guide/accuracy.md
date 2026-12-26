@@ -10,22 +10,41 @@ requested mode. `floor`, `ceil`, `round`, `roundeven`, `trunc`, `frac`, `fmin`,
 ## Elementary functions
 
 They are evaluated with 64 extra bits and rounded once. **They are not proven
-correctly rounded**:
+correctly rounded.**
 
-- in rare hard cases the error can reach about half a unit in the last place in
-  `Nearest`;
-- in directed modes the error stays within one unit, but the result can be on
-  the wrong side of the exact value when that value is extremely close to a
-  representable number (for instance `exp` of a tiny argument).
+- `Nearest`: in rare hard cases the error can reach about half a unit in the
+  last place.
+- Directed modes (`Up`, `Down`, `TowardZero`, `Away`): the result is on the
+  requested side of the exact value, at most one unit in the last place away
+  from the correctly rounded one. The two only differ when the exact value is
+  within about 2^-32 ulp of a representable number.
 
-!!! warning
-    Do not build interval arithmetic on the elementary functions.
+## Interval arithmetic
+
+Round the lower bound with `Round::Down` and the upper bound with `Round::Up`:
+this works with the arithmetic and with the elementary functions.
+
+```cpp
+const auto lower = limbox::exp(x, limbox::Round::Down);
+const auto upper = limbox::exp(x, limbox::Round::Up);
+```
+
+limbox has no interval type: for functions that are not monotonic on the input
+interval, the extrema are yours to handle.
+
+For the arithmetic the enclosure follows from exact rounding. For the
+elementary functions it relies on the error of the working value staying below
+2^-32 ulp. That margin is large and the results are checked against MPFR,
+including arguments chosen to sit next to a representable number, but it is not
+formally proven.
+
+`Float<N>` only: `FloatFloat` and complex numbers have no rounding modes, and
+`from_string` always rounds to nearest (faithfully).
 
 ## Special cases
 
-- `hypot`, `pow`, `pow_int`, `exp10` and `log10` can have exact results: a value
-  within 2^-40 ulp of a representable number is taken to be that number.
 - `sin`, `cos` and `tan` return NaN for |x| >= 2^63.
+- `sin`, `cos`, `tan` and `atan` do not compile above 133 limbs.
 - Decimal conversions are faithful (error below one unit in the last place).
 
 ## How this is tested

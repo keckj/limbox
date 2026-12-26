@@ -55,16 +55,15 @@ auto z = limbox::div(x, y, limbox::Round::Down);
 
 - Elementary functions are evaluated with 64 extra bits and rounded once. They
   are not proven correctly rounded: in rare hard cases the error can reach
-  about half an ulp in `Nearest`. In directed modes the error stays within one
-  ulp, but the result can be on the wrong side of the exact value when that
-  value is extremely close to a representable number (for instance `exp` of a
-  tiny argument). Do not build interval arithmetic on them.
-- `hypot`, `pow`, `pow_int`, `exp10` and `log10` can have exact results: a value
-  within 2^-40 ulp of a representable number is taken to be that number.
+  about half an ulp in `Nearest`.
+- In directed modes their result is on the requested side of the exact value,
+  within one ulp of the correctly rounded one, so `Float<N>` can be used for
+  interval arithmetic. For these functions the guarantee rests on an error
+  margin that is tested against MPFR, not formally proven.
 - `sin`, `cos` and `tan` return NaN for |x| >= 2^63.
 - Precision is a multiple of 32 bits, fixed at compile time. The tabulated
   constants allow `N` up to about 128 for the elementary functions (tested up
-  to 32).
+  to 32); `sin`, `cos`, `tan` and `atan` stop at 133.
 - Exponents are in [-(2^30 - 1), 2^30 - 1]. There are no subnormals and no
   exception flags.
 - Decimal conversions are faithful (error below one ulp).

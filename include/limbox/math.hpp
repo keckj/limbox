@@ -2,7 +2,9 @@
 //
 // Everything is evaluated with LIMBOX_GUARD_LIMBS extra limbs and rounded once,
 // so Round::Nearest results are correctly rounded unless the exact value falls
-// within a few working ulps of a rounding boundary.
+// within a few working ulps of a rounding boundary. In the directed modes the
+// working value is first moved by an error margin, so that the result is always
+// on the requested side of the exact value: usable for interval arithmetic.
 // SPDX-License-Identifier: MIT
 #pragma once
 
@@ -270,7 +272,8 @@ LIMBOX_NOINLINE void sincos_w(const Float<W>& x, Float<W>& s, Float<W>& c) {
             t = Float<W>(r);
         } else {
             // x is very close to a multiple of pi / 2.
-            constexpr int wide = 2 * W + 1 < constant_limbs ? 2 * W + 1 : constant_limbs - 1;
+            constexpr int wide = 2 * W + 1;
+            static_assert(wide < constant_limbs, "precision too high for sin, cos, tan and atan");
             t = Float<W>(reduce_half_pi(Float<wide>(x), k));
         }
     }
@@ -362,32 +365,133 @@ LIMBOX_INLINE Float<N> round_near(const Float<M>& x, int64_t exp, bool above, Ro
     return round_pack<N, K>(x.neg != 0, exp, buf, true, rnd);
 }
 
+// Directed rounding of a positive K limb value d * 2^exp that is off by less
+// than one unit of its limb `at`, with the sign applied: the value is moved
+// that far first, up when the magnitude must not be below the exact one, down
+// otherwise, so that the result is on the right side.
+template <int N, int K>
+LIMBOX_INLINE Float<N> round_outward(bool negative, int64_t exp, const uint32_t* d, int at, Round rnd) {
+    const bool away = rounds_away(rnd, negative, false, true, false);
+    uint32_t buf[K];
+    copy_n<K>(buf, d);
+    bool sticky = !away;
+    uint32_t carry = 1u;
+    LIMBOX_UNROLL
+    for (int i = 0; i < K; ++i) {
+        if (i < at) continue;
+        const uint32_t v = buf[i];
+        buf[i] = away ? v + carry : v - carry;
+        carry = carry && (away ? buf[i] == 0u : v == 0u) ? 1u : 0u;
+    }
+    if (away && carry) {
+        sticky = (buf[0] & 1u) != 0u;
+        shr_n<K>(buf, 1);
+        buf[K - 1] |= 0x80000000u;
+        ++exp;
+    } else if (!away && !(buf[K - 1] >> 31)) {
+        shl_n<K>(buf, 1);
+        --exp;
+    }
+    return round_pack<N, K>(negative, exp, buf, sticky, rnd);
+}
+
 // Rounds a working precision result times 2^k, only once even when the scaled
 // value underflows. An infinity means overflow.
-// `exact_cases` is for the functions that can hit a representable number
-// (hypot(3, 4), pow(2, 3), ...): a value closer than 2^-40 ulp to an N limb
-// number is then taken to be that number, so that it stays exact in the
-// directed modes. Transcendental results must not be snapped that way.
+//
+// The working value is off by less than 2^-32 ulp of the result (one unit of
+// its second limb from the top of the guard limbs), which is the margin of the
+// directed modes. Exact results are handled by the callers.
 template <int N>
-LIMBOX_INLINE Float<N> finish_scaled(const LIMBOX_W& r, int64_t k, Round rnd, bool exact_cases = false) {
+LIMBOX_INLINE Float<N> finish_scaled(const LIMBOX_W& r, int64_t k, Round rnd) {
     if (r.is_inf()) return overflow<N>(r.neg != 0, rnd);
     if (!r.is_regular()) return Float<N>::special(r.kind, r.neg != 0);
     constexpr int G = LIMBOX_GUARD_LIMBS;
-    if constexpr (G >= 2) {
-        // The guard limbs are r.d[0 .. G - 1], r.d[G - 1] being the first one.
-        // Not next to the underflow threshold, where this would round twice.
-        if (exact_cases && r.exp + k > static_cast<int64_t>(exponent_min) + 1) {
-            const bool zeros = r.d[G - 1] == 0u && r.d[G - 2] < 0x01000000u;
-            const bool ones = r.d[G - 1] == 0xffffffffu && r.d[G - 2] > 0xfeffffffu;
-            if (zeros || ones) return mul_2exp(Float<N>(r, Round::Nearest), k, rnd);
-        }
-    }
-    return round_pack<N, N + G>(r.neg != 0, r.exp + k, r.d, false, rnd);
+    static_assert(G >= 2, "the error margin needs two guard limbs");
+    if (rnd == Round::Nearest) return round_pack<N, N + G>(r.neg != 0, r.exp + k, r.d, false, rnd);
+    return round_outward<N, N + G>(r.neg != 0, r.exp + k, r.d, G - 1, rnd);
 }
 
 template <int N>
 LIMBOX_INLINE Float<N> finish(const LIMBOX_W& r, Round rnd) {
     return finish_scaled<N>(r, 0, rnd);
+}
+
+// True when r is so close to an N limb number that the exact value may be one.
+template <int N>
+LIMBOX_INLINE bool looks_exact(const LIMBOX_W& r) {
+    constexpr int G = LIMBOX_GUARD_LIMBS;
+    const bool zeros = r.d[G - 1] == 0u && r.d[G - 2] < 0x01000000u;
+    const bool ones = r.d[G - 1] == 0xffffffffu && r.d[G - 2] > 0xfeffffffu;
+    return r.is_regular() && (zeros || ones);
+}
+
+// True when the operation is exact: rounding it down and up gives the same.
+template <int N>
+LIMBOX_INLINE bool exact_mul(const Float<N>& a, const Float<N>& b, Float<N>& r) {
+    r = mul(a, b, Round::TowardZero);
+    return r == mul(a, b, Round::Away);
+}
+
+template <int N>
+LIMBOX_INLINE bool exact_sqrt(const Float<N>& a, Float<N>& r) {
+    r = sqrt(a, Round::TowardZero);
+    return r == sqrt(a, Round::Away);
+}
+
+template <int N>
+LIMBOX_INLINE bool is_power_of_two(const Float<N>& x) {
+    if (!x.is_regular() || x.d[N - 1] != 0x80000000u) return false;
+    for (int i = 0; i < N - 1; ++i) {
+        if (x.d[i] != 0u) return false;
+    }
+    return true;
+}
+
+// x^y for x > 0, x != 1 or y integer, when the result is a binary number of at
+// most N limbs (or a power of two out of the range): returns it, with the given
+// sign, rounded once. Returns false for every other x and y.
+template <int N>
+LIMBOX_NOINLINE bool exact_pow(Float<N> x, Float<N> y, bool negative, Round rnd, Float<N>& r) {
+    // y = a / 2^b: x must be a perfect 2^b-th power.
+    while (trunc(y) != y) {
+        Float<N> root;
+        if (!exact_sqrt(x, root)) return false;
+        x = root;
+        y = mul_2exp(y, 1);
+    }
+    if (is_power_of_two(x)) {
+        const int64_t e = static_cast<int64_t>(x.exp) - 1;
+        if (e != 0 && y.exp > 31) return false;
+        Float<N> one = Float<N>::one();
+        one.neg = negative ? 1 : 0;
+        r = mul_2exp(one, e == 0 ? 0 : e * to_int64(y), rnd);
+        return true;
+    }
+    // The odd part of x is at least 3: the power needs more than y bits.
+    if (y.neg || y.exp > 31 || to_int64(y) > 32 * N) return false;
+    const int n = static_cast<int>(to_int64(y));
+    Float<N> p = x;
+    for (int i = 1; i < n; ++i) {
+        Float<N> next;
+        if (!exact_mul(p, x, next)) return false;
+        p = next;
+    }
+    r = negative ? neg(p) : p;
+    return true;
+}
+
+// 10^n for 0 <= n, when it is a number of N limbs.
+template <int N>
+LIMBOX_NOINLINE bool exact_pow10(long long n, Float<N>& r) {
+    // 5^n has more than 2.32 n bits.
+    if (n < 0 || n > 14 * N) return false;
+    r = Float<N>::one();
+    for (int i = 0; i < static_cast<int>(n); ++i) {
+        const Float<N> next = mul_u32(r, 10u, Round::TowardZero);
+        if (!(next == mul_u32(r, 10u, Round::Away))) return false;
+        r = next;
+    }
+    return true;
 }
 
 // True when x^2 is below half an ulp of 1 at N limbs.
@@ -398,7 +502,7 @@ LIMBOX_INLINE bool is_tiny(const Float<N>& x) {
 
 // sign * exp(t), rounded once.
 template <int N, int M>
-LIMBOX_INLINE Float<N> exp_round(const Float<M>& t, bool negative, Round rnd, bool exact_cases = false) {
+LIMBOX_INLINE Float<N> exp_round(const Float<M>& t, bool negative, Round rnd) {
     if (t.is_nan()) return Float<N>::nan();
     if (t.is_zero()) return negative ? neg(Float<N>::one()) : Float<N>::one();
     if (t.is_inf() || t.exp > 30) {
@@ -418,7 +522,7 @@ LIMBOX_INLINE Float<N> exp_round(const Float<M>& t, bool negative, Round rnd, bo
     int64_t k = 0;
     LIMBOX_W m(add(Float<M>::one(), exp_split(t, k)));
     if (negative) m = neg(m);
-    return finish_scaled<N>(m, k, rnd, exact_cases);
+    return finish_scaled<N>(m, k, rnd);
 }
 
 }  // namespace detail
@@ -454,6 +558,11 @@ LIMBOX_NOINLINE Float<N> log(const Float<N>& x, Round rnd = Round::Nearest) {
 
 template <int N>
 LIMBOX_NOINLINE void sincos(const Float<N>& x, Float<N>& s, Float<N>& c, Round rnd = Round::Nearest) {
+    if (x.is_zero()) {
+        s = x;
+        c = Float<N>::one();
+        return;
+    }
     if (detail::is_tiny(x)) {
         s = detail::round_near<N>(x, x.exp, false, rnd);
         c = detail::round_near<N>(Float<N>::one(), 1, false, rnd);
@@ -563,6 +672,10 @@ LIMBOX_NOINLINE Float<N> atan2(const Float<N>& y, const Float<N>& x, Round rnd =
                 v.neg = q.neg;
             }
         }
+        // v is off by less than q^4 relatively (the next term of the series),
+        // which may cross a boundary: in the directed modes, use the margin.
+        // In nearest, v and the sticky bit settle the ties.
+        if (rnd != Round::Nearest) return detail::round_outward<N, P>(v.neg != 0, v.exp + shift, v.d, 1, rnd);
         return detail::round_near<N>(v, v.exp + shift, above, rnd);
     }
     const LIMBOX_W r = detail::atan2_w(LIMBOX_W(y), LIMBOX_W(x));
@@ -588,7 +701,21 @@ LIMBOX_NOINLINE Float<N> hypot(const Float<N>& x, const Float<N>& y, Round rnd =
     // Scaled so that the squares cannot overflow.
     const LIMBOX_W a = mul_2exp(LIMBOX_W(hi), -static_cast<int64_t>(hi.exp));
     const LIMBOX_W b = mul_2exp(LIMBOX_W(lo), -static_cast<int64_t>(hi.exp));
-    return mul_2exp(detail::finish_scaled<N>(sqrt(add(sqr(a), sqr(b))), 0, rnd, true), hi.exp, rnd);
+    const LIMBOX_W r = sqrt(add(sqr(a), sqr(b)));
+    if (detail::looks_exact<N>(r)) {
+        // With twice the limbs the squares are exact, and so is their sum when
+        // the root can be a number of N limbs (hypot(3, 4) = 5).
+        using E = Float<2 * N>;
+        const E ea = mul_2exp(E(hi), -static_cast<int64_t>(hi.exp));
+        const E eb = mul_2exp(E(lo), -static_cast<int64_t>(hi.exp));
+        const E a2 = sqr(ea), b2 = sqr(eb);
+        const E sum = add(a2, b2, Round::TowardZero);
+        E root;
+        if (sum == add(a2, b2, Round::Away) && detail::exact_sqrt(sum, root)) {
+            return mul_2exp(Float<N>(root, rnd), hi.exp, rnd);
+        }
+    }
+    return mul_2exp(detail::finish_scaled<N>(r, 0, rnd), hi.exp, rnd);
 }
 
 // x^n by repeated squaring, with the exponent kept apart so that nothing can
@@ -601,10 +728,15 @@ LIMBOX_NOINLINE Float<N> pow_int(const Float<N>& x, int n, Round rnd = Round::Ne
     if (x.is_zero()) return n < 0 ? Float<N>::inf(negative) : Float<N>::zero(negative);
     if (x.is_inf()) return n < 0 ? Float<N>::zero(negative) : Float<N>::inf(negative);
 
-    LIMBOX_W base = abs(LIMBOX_W(x));
+    Float<N> exact;
+    if (detail::exact_pow(abs(x), Float<N>(n), negative, rnd, exact)) return exact;
+
+    // One more limb: the error of each product is multiplied by up to |n|.
+    using R = Float<N + LIMBOX_GUARD_LIMBS + 1>;
+    R base = abs(R(x));
     int64_t base_exp = base.exp;
     base.exp = 0;
-    LIMBOX_W result = LIMBOX_W::one();
+    R result = R::one();
     int64_t result_exp = 0;
     uint32_t m = n < 0 ? 0u - static_cast<uint32_t>(n) : static_cast<uint32_t>(n);
     while (m) {
@@ -621,11 +753,11 @@ LIMBOX_NOINLINE Float<N> pow_int(const Float<N>& x, int n, Round rnd = Round::Ne
         }
     }
     if (n < 0) {
-        result = div(LIMBOX_W::one(), result);
+        result = div(R::one(), result);
         result_exp = -result_exp;
     }
     if (negative) result = neg(result);
-    return detail::finish_scaled<N>(result, result_exp, rnd, true);
+    return detail::finish_scaled<N>(LIMBOX_W(result), result_exp, rnd);
 }
 
 // x^y with the special values of MPFR.
@@ -645,10 +777,19 @@ LIMBOX_NOINLINE Float<N> pow(const Float<N>& x, const Float<N>& y, Round rnd = R
     if (x.is_inf()) return y.neg ? Float<N>::zero(negative) : Float<N>::inf(negative);
     // Only integer exponents keep a negative base real.
     if (x.neg && !integer) return Float<N>::nan();
+    Float<N> exact;
+    if (detail::exact_pow(abs(x), y, negative, rnd, exact)) return exact;
     // One more limb: |t| can reach 2^30, which costs as many bits.
     using R = Float<N + LIMBOX_GUARD_LIMBS + 1>;
     const R t = mul(R(y), detail::log_w(abs(R(x))));
-    return detail::exp_round<N>(t, negative, rnd, true);
+    // |x| != 1 here: a zero is an underflow, on either side of 1.
+    if (t.is_zero()) {
+        Float<N> one = Float<N>::one();
+        one.neg = negative ? 1 : 0;
+        const bool above = (cmpabs(x, Float<N>::one()) > 0) != (y.neg != 0);
+        return detail::round_near<N>(one, 1, above, rnd);
+    }
+    return detail::exp_round<N>(t, negative, rnd);
 }
 
 template <int N>
@@ -668,7 +809,8 @@ LIMBOX_NOINLINE Float<N> exp2(const Float<N>& x, Round rnd = Round::Nearest) {
     const long long k = to_int64(add(xw, x.neg ? neg(half) : half));
     const LIMBOX_W f = sub(xw, LIMBOX_W(k));
     LIMBOX_W m = LIMBOX_W::one();
-    if (!f.is_zero()) m = add(m, detail::expm1_series(mul(f, const_ln2<N + LIMBOX_GUARD_LIMBS>())));
+    if (f.is_zero()) return mul_2exp(Float<N>::one(), k, rnd);
+    m = add(m, detail::expm1_series(mul(f, const_ln2<N + LIMBOX_GUARD_LIMBS>())));
     return detail::finish_scaled<N>(m, k, rnd);
 }
 
@@ -678,12 +820,13 @@ LIMBOX_NOINLINE Float<N> exp10(const Float<N>& x, Round rnd = Round::Nearest) {
     if (x.is_inf()) return x.neg ? Float<N>::zero() : x;
     if (x.is_zero()) return Float<N>::one();
     if (x.exp <= -32 * N - 4) return detail::round_near<N>(Float<N>::one(), 1, !x.neg, rnd);
+    Float<N> exact;
+    if (!x.neg && x.exp <= 31 && trunc(x) == x && detail::exact_pow10(to_int64(x), exact)) return exact;
     using R = Float<N + LIMBOX_GUARD_LIMBS + 1>;
     R t = mul(R(x), const_ln10<N + LIMBOX_GUARD_LIMBS + 1>());
     // Far outside the range: any value of the right sign does.
     if (x.exp > 30) t = x.neg ? neg(mul_2exp(R::one(), 40)) : mul_2exp(R::one(), 40);
-    // 10^n is exact for small integers n >= 0.
-    return detail::exp_round<N>(t, false, rnd, !x.neg && trunc(x) == x);
+    return detail::exp_round<N>(t, false, rnd);
 }
 
 template <int N>
@@ -692,6 +835,7 @@ LIMBOX_NOINLINE Float<N> log2(const Float<N>& x, Round rnd = Round::Nearest) {
     if (x.is_zero()) return Float<N>::inf(true);
     if (x.neg) return Float<N>::nan();
     if (x.is_inf()) return x;
+    if (detail::is_power_of_two(x)) return Float<N>(static_cast<long long>(x.exp) - 1);
     long long e = 0;
     const LIMBOX_W l = detail::log_reduced(LIMBOX_W(x), e);
     const LIMBOX_W r = add(div(l, const_ln2<N + LIMBOX_GUARD_LIMBS>()), LIMBOX_W(e));
@@ -705,7 +849,13 @@ LIMBOX_NOINLINE Float<N> log10(const Float<N>& x, Round rnd = Round::Nearest) {
     if (x.neg) return Float<N>::nan();
     if (x.is_inf()) return x;
     const LIMBOX_W r = div(detail::log_w(LIMBOX_W(x)), const_ln10<N + LIMBOX_GUARD_LIMBS>());
-    return detail::finish_scaled<N>(r, 0, rnd, true);
+    // log10(1000) = 3.
+    if (x.exp > 0 && r.is_regular() && !r.neg && trunc(x) == x) {
+        const long long n = static_cast<long long>(to_double(r) + 0.5);
+        Float<N> power;
+        if (detail::exact_pow10(n, power) && power == x) return Float<N>(n);
+    }
+    return detail::finish<N>(r, rnd);
 }
 
 template <int N>

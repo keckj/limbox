@@ -384,11 +384,22 @@ void check(int op, Round rnd, const std::vector<Float<N>>& a, const std::vector<
         if (!ok && op >= FIRST_FUNCTION && got[i].is_regular() && want.is_regular()) {
             const double err = ulp_error<N>(op, a[i], b[i], got[i]);
             if (err > tally.worst_ulp) tally.worst_ulp = err;
-            // Nearest may only miss hard cases, directed modes stay faithful.
-            if (err > (rnd == Round::Nearest ? 0.501 : 1.0)) tally.failed = true;
+            // Nearest may only miss hard cases.
+            if (rnd == Round::Nearest && err > 0.501) tally.failed = true;
         }
         if (ok) continue;
         if (op < FIRST_FUNCTION || !got[i].is_regular() || !want.is_regular()) tally.failed = true;
+        // In the directed modes: the value of MPFR, or the next one away from
+        // the exact value.
+        else if (rnd != Round::Nearest) {
+            const bool up = rnd == Round::Up || (rnd == Round::Away && !want.neg) ||
+                            (rnd == Round::TowardZero && want.neg);
+            Mpfr next(32 * N);
+            to_mpfr(next.v, want);
+            if (up) mpfr_nextabove(next.v);
+            else mpfr_nextbelow(next.v);
+            if (!identical(got[i], from_mpfr<N>(next.v))) tally.failed = true;
+        }
         // (functions that are merely off by less than the bound are reported, not failed)
         if (++tally.mismatches <= 3) {
             std::printf("MISMATCH %s N=%d rnd=%d case %zu\n", op_name(op), N, static_cast<int>(rnd), i);

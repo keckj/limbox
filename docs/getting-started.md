@@ -13,7 +13,7 @@ limbox is made of headers only: copying `include/limbox` is enough. With CMake:
 include(FetchContent)
 FetchContent_Declare(limbox
     GIT_REPOSITORY https://github.com/keckj/limbox.git
-    GIT_TAG v1.0.0)
+    GIT_TAG v1.1.0)
 FetchContent_MakeAvailable(limbox)
 target_link_libraries(app PRIVATE limbox::limbox)
 ```

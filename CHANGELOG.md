@@ -4,6 +4,24 @@ Versions follow [semantic versioning](https://semver.org/). Each section is also
 the text of the corresponding
 [GitHub release](https://github.com/keckj/limbox/releases).
 
+## 1.1.0 (2026-12-26)
+
+### Fixed
+
+- Directed rounding of the elementary functions is now on the requested side of
+  the exact value, so they can be used for interval arithmetic. The results
+  are within one unit in the last place of the correctly rounded ones.
+- `atan2` of a small angle, and `pow` when `y log(x)` underflows, could be on
+  the wrong side in directed modes.
+- `cos` of zero is exactly one in every mode.
+- `sin`, `cos`, `tan` and `atan` above 133 limbs returned wrong results; they
+  no longer compile.
+
+### Changed
+
+- Exact results of `hypot`, `pow`, `pow_int`, `exp10` and `log10` are proven
+  exact instead of being detected by closeness.
+
 ## 1.0.0 (2026-12-26)
 
 ### Added

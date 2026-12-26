@@ -2,6 +2,7 @@
 #include <cfenv>
 #include <cstdint>
 #include <string>
+#include <utility>
 
 #include <limbox/io.hpp>
 
@@ -298,6 +299,136 @@ void quotients(int cases) {
     }
 }
 
+// In the directed modes a function must land on the right side of the exact
+// value, at most one ulp away, and on it when it is representable. These
+// arguments give values a hair away from representable numbers.
+template <int N, class F>
+void directed(const char* what, int e, F&& limbox_value,
+              int (*compute)(mpfr_ptr, mpfr_srcptr, mpfr_srcptr, mpfr_rnd_t), const Float<N>& x, const Float<N>& y,
+              long& bad) {
+    In<N> ix(x), iy(y);
+    for (int r = 1; r < 5; ++r) {
+        const Round rnd = static_cast<Round>(r);
+        const Float<N> got = limbox_value(rnd);
+        Mpfr want(32 * N);
+        const bool exact = compute(want.v, ix.v.v, iy.v.v, to_mpfr_rnd(rnd)) == 0;
+        const Float<N> w = from_mpfr<N>(want.v);
+        if (identical(got, w)) continue;
+        bool ok = !exact && !got.is_nan() && !w.is_nan();
+        if (ok) {
+            // One step from want, away from the exact value.
+            const bool up = rnd == Round::Up || (rnd == Round::Away && mpfr_sgn(want.v) > 0) ||
+                            (rnd == Round::TowardZero && mpfr_sgn(want.v) < 0);
+            Mpfr next(32 * N);
+            mpfr_set(next.v, want.v, MPFR_RNDN);
+            if (up) mpfr_nextabove(next.v);
+            else mpfr_nextbelow(next.v);
+            ok = identical(got, from_mpfr<N>(next.v));
+        }
+        if (ok) continue;
+        if (++bad <= 40) std::printf("FAILED: %s N=%d e=%d rnd=%d\n", what, N, e, r);
+        ++failures;
+    }
+}
+
+#define UNARY(name, x)                                                                                        \
+    directed<N>(                                                                                              \
+        #name, e, [&](Round r) { return limbox::name(x, r); },                                                \
+        [](mpfr_ptr o, mpfr_srcptr a, mpfr_srcptr, mpfr_rnd_t m) { return mpfr_##name(o, a, m); }, x, x, bad)
+
+template <int N>
+void directed_cases(const Float<N>& x, int e, long& bad) {
+    UNARY(exp, x);
+    UNARY(expm1, x);
+    UNARY(exp2, x);
+    UNARY(exp10, x);
+    UNARY(log, x);
+    UNARY(log1p, x);
+    UNARY(log2, x);
+    UNARY(log10, x);
+    UNARY(sin, x);
+    UNARY(cos, x);
+    UNARY(tan, x);
+    UNARY(sinh, x);
+    UNARY(cosh, x);
+    UNARY(tanh, x);
+    UNARY(asin, x);
+    UNARY(acos, x);
+    UNARY(atan, x);
+    UNARY(asinh, x);
+    UNARY(acosh, x);
+    UNARY(atanh, x);
+    const Float<N> one = Float<N>::one();
+    for (const Float<N>& y : {one, Float<N>(2), Float<N>(3), Float<N>(-2), Float<N>(0.5), Float<N>(1.5), x}) {
+        directed<N>(
+            "pow", e, [&](Round r) { return limbox::pow(x, y, r); }, mpfr_pow, x, y, bad);
+        directed<N>(
+            "hypot", e, [&](Round r) { return limbox::hypot(x, y, r); }, mpfr_hypot, x, y, bad);
+    }
+    for (int n : {2, 3, -1, -3, 1000001}) {
+        directed<N>(
+            "pow_int", e, [&](Round r) { return limbox::pow_int(x, n, r); },
+            [](mpfr_ptr o, mpfr_srcptr a, mpfr_srcptr b, mpfr_rnd_t m) {
+                return mpfr_pow_si(o, a, mpfr_get_si(b, MPFR_RNDN), m);
+            },
+            x, Float<N>(n), bad);
+    }
+}
+
+#undef UNARY
+
+template <int N>
+void directed_functions() {
+    using F = Float<N>;
+    long bad = 0;
+    for (int e : {3, 8 * N, 16 * N - 1, 16 * N + 2, 24 * N, 32 * N - 4, 32 * N - 1, 32 * N + 3}) {
+        const F tiny = limbox::mul_2exp(F::one(), -e);
+        for (const F& x : {tiny, -tiny, limbox::add(F::one(), tiny, Round::Up), limbox::sub(F::one(), tiny, Round::Down),
+                           limbox::add(F(3), tiny, Round::Up), limbox::add(F(10), tiny, Round::Up)}) {
+            directed_cases<N>(x, e, bad);
+        }
+    }
+    // Exact values, and their neighbours.
+    for (double v : {1.0, 2.0, 3.0, 4.0, 5.0, 9.0, 10.0, 81.0, 1000.0, 1024.0, 0.25, 0.125, -2.0, -7.0, 14.0, 40.0}) {
+        directed_cases<N>(F(v), 0, bad);
+        directed_cases<N>(limbox::add(F(v), limbox::mul_2exp(F::one(), 5 - 32 * N), Round::Up), -1, bad);
+    }
+    for (auto& [a, b] : {std::pair{3.0, 4.0}, std::pair{5.0, -12.0}, std::pair{81.0, 0.25}, std::pair{9.0, 1.5},
+                         std::pair{-2.0, 3.0}, std::pair{2.0, -3.0}, std::pair{6.25, 0.5}}) {
+        const F x(a), y(b);
+        const int e = 0;
+        directed<N>(
+            "pow pair", e, [&](Round r) { return limbox::pow(x, y, r); }, mpfr_pow, x, y, bad);
+        directed<N>(
+            "hypot pair", e, [&](Round r) { return limbox::hypot(x, y, r); }, mpfr_hypot, x, y, bad);
+    }
+    directed_cases<N>(F::zero(), -2, bad);
+    directed_cases<N>(F::zero(true), -2, bad);
+    // y log(x) under the smallest magnitude.
+    const F underflowing = limbox::mul_2exp(F::one(), limbox::exponent_min - 1);
+    for (double a : {1.5, 0.75}) {
+        for (const F& y : {underflowing, -underflowing}) {
+            const F x(a);
+            const int e = -3;
+            directed<N>(
+                "pow underflow", e, [&](Round r) { return limbox::pow(x, y, r); }, mpfr_pow, x, y, bad);
+        }
+    }
+    if (bad) std::printf("FAILED: %ld directed cases with %d limbs\n", bad, N);
+}
+
+// q - q^3 / 3 next to a boundary: the q^5 / 5 term decides.
+static void atan2_small_angle_directed() {
+    using F = Float<2>;
+    F x(0.5), y(0.75);
+    x.d[0] = y.d[0] = 6;
+    y.exp = -61;
+    long bad = 0;
+    const int e = 61;
+    directed<2>(
+        "atan2 fifth order", e, [&](Round r) { return limbox::atan2(y, x, r); }, mpfr_atan2, y, x, bad);
+}
+
 int main() {
     mpfr_set_emin(limbox::exponent_min);
     mpfr_set_emax(limbox::exponent_max);
@@ -311,6 +442,11 @@ int main() {
     complex_edges();
     complex_square_roots();
     review_two();
+    atan2_small_angle_directed();
+    directed_functions<1>();
+    directed_functions<2>();
+    directed_functions<4>();
+    directed_functions<9>();
     quotients<1>(200000);
     quotients<2>(200000);
     quotients<3>(200000);
