@@ -298,6 +298,62 @@ LIMBOX_INLINE Float<N> rsqrt_approx(const Float<N>& w) {
     return r;
 }
 
+#if defined(__SIZEOF_INT128__)
+// Square root of a positive finite number of 2 or 3 limbs: a double
+// approximation from a float seed, one correction from its exact residual, then
+// the exact remainder. No FP64 division or square root, which are slow on most
+// GPUs.
+template <int N>
+LIMBOX_INLINE Float<N> sqrt_small(Float<N> a, Round rnd) {
+    static_assert(N == 2 || N == 3, "sqrt_small is for 2 and 3 limbs");
+    using U = unsigned __int128;
+    using I = __int128;
+    constexpr int p = 32 * N;
+    const int j = static_cast<int>(a.exp & 1);
+    const int64_t e = (static_cast<int64_t>(a.exp) + j) / 2;
+
+    U A = 0;
+    LIMBOX_UNROLL
+    for (int i = N - 1; i >= 0; --i) A = (A << 32) | a.d[i];
+
+    // w = A / 2^(p + j) in [0.25, 1), r = 1 / sqrt(w), h = sqrt(w) = H / 2^53.
+    a.exp = -j;
+    const double w = to_double(a);
+#if defined(__CUDA_ARCH__)
+    double r = static_cast<double>(::rsqrtf(static_cast<float>(w)));
+#else
+    double r = static_cast<double>(1.0f / std::sqrt(static_cast<float>(w)));
+#endif
+    r = std::fma(0.5 * r, std::fma(-w * r, r, 1.0), r);
+    double h = w * r;
+    h = std::fma(0.5 * r, std::fma(-h, h, w), h);
+    const uint64_t H = static_cast<uint64_t>(h * 0x1p53);
+    // (w - h^2) 2^106 is far below 2^63: its low 64 bits are enough.
+    const int64_t D = static_cast<int64_t>(static_cast<uint64_t>(A << (106 - p - j)) - H * H);
+    const double c = static_cast<double>(D) * r * (N == 3 ? 0x1p-11 : 0x1p-43);
+
+    // q is within a few units of sqrt(w) 2^p; the exact remainder fixes it.
+    U q = (static_cast<U>(H) << (p - 53)) + static_cast<U>(static_cast<I>(std::llrint(c)));
+    if (q >> p) q = (static_cast<U>(1) << p) - 1;
+    I R = static_cast<I>((A << (p - j)) - q * q);
+    while (R < 0) {
+        R += static_cast<I>(2 * q - 1);
+        --q;
+    }
+    while (R > static_cast<I>(2 * q)) {
+        R -= static_cast<I>(2 * q + 1);
+        ++q;
+    }
+
+    // sqrt is above q + 1/2 exactly when the remainder exceeds q; never equal.
+    uint32_t s[N + 1];
+    s[0] = R > static_cast<I>(q) ? 0x80000000u : 0u;
+    LIMBOX_UNROLL
+    for (int i = 0; i < N; ++i) s[i + 1] = static_cast<uint32_t>(q >> (32 * i));
+    return round_pack<N, N + 1>(false, e, s, R != 0, rnd);
+}
+#endif
+
 }  // namespace detail
 
 template <int N>
@@ -308,6 +364,9 @@ LIMBOX_NOINLINE Float<N> sqrt(const Float<N>& a, Round rnd = Round::Nearest) {
         return Float<N>::nan();
     }
     if (a.neg) return Float<N>::nan();
+#if defined(__SIZEOF_INT128__)
+    if constexpr (N == 2 || N == 3) return detail::sqrt_small(a, rnd);
+#endif
 
     // Integer square root s of X, with s on M limbs and X on 2 M limbs.
     constexpr int M = N + 1;

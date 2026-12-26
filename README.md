@@ -98,10 +98,10 @@ throughput of many independent threads, not the latency of one operation.
 
 | bits | add GPU / CPU | mul GPU / CPU | div GPU / CPU | sqrt GPU / CPU | exp GPU / CPU | sincos GPU / CPU |
 |-----:|-------------:|-------------:|-------------:|-------------:|-------------:|-------------:|
-|   64 | 1229778 / 114 | 957217 / 74 | 69938 / 77 | 30064 / 69 | 9501 / 1.16 | 9679 / 0.93 |
-|  128 | 897633 / 81 | 431773 / 37 | 45790 / 24 | 17102 / 9.5 | 5552 / 0.82 | 5304 / 0.65 |
-|  256 | 525589 / 51 | 150430 / 24 | 8270 / 12 | 8662 / 6.5 | 2183 / 0.50 | 2096 / 0.42 |
-|  512 | 265646 / 52 | 40686 / 15 | 2534 / 8.1 | 2665 / 4.0 | 693 / 0.28 | 513 / 0.26 |
+|   64 | 1229778 / 114 | 957217 / 74 | 69938 / 77 | 41825 / 69 | 9501 / 1.16 | 9679 / 0.93 |
+|  128 | 897633 / 81 | 431773 / 37 | 45790 / 24 | 15882 / 9.5 | 5552 / 0.82 | 5304 / 0.65 |
+|  256 | 525589 / 51 | 150430 / 24 | 8270 / 12 | 8113 / 6.5 | 2183 / 0.50 | 2096 / 0.42 |
+|  512 | 265646 / 52 | 40686 / 15 | 2534 / 8.1 | 2650 / 4.0 | 693 / 0.28 | 513 / 0.26 |
 
 ### Against CAMPARY
 
@@ -112,18 +112,18 @@ speed of CAMPARY, above 1 when limbox is faster:
 
 | limbox   | CAMPARY            |  add |  mul |  div | sqrt |
 |---------:|:-------------------|-----:|-----:|-----:|-----:|
-|  96 bits | 4 floats, 96 bits  |  3.0 |  2.8 |  1.1 |  0.4 |
-| 128 bits | 5 floats, 120 bits |  3.2 |  3.4 |   11 |  5.5 |
-|  96 bits | 2 doubles, 106 bits|   16 |  8.3 |  2.2 |  1.2 |
-| 160 bits | 3 doubles, 159 bits|   52 |   37 |   16 |  6.1 |
-| 224 bits | 4 doubles, 212 bits|   73 |   40 |  7.0 |  7.7 |
-| 416 bits | 8 doubles, 424 bits|  115 |   93 |   23 |   20 |
+|  96 bits | 4 floats, 96 bits  |  2.9 |  2.9 |  1.1 |  1.1 |
+| 128 bits | 5 floats, 120 bits |  3.3 |  3.3 |  9.8 |  5.3 |
+|  96 bits | 2 doubles, 106 bits|   17 |  7.9 |  2.2 |  3.0 |
+| 160 bits | 3 doubles, 159 bits|   55 |   39 |   14 |  6.3 |
+| 224 bits | 4 doubles, 212 bits|   72 |   42 |  6.7 |  8.3 |
+| 416 bits | 8 doubles, 424 bits|  109 |   97 |   22 |   20 |
 
 The double expansions pay the FP64 rate of a consumer GPU (1/64 of FP32): on a
 GPU with fast FP64 these ratios would be far smaller. CAMPARY reaches its
 nominal precision within a few bits on random operands, but it does not round
-correctly and has the exponent range of its base type. It is faster than limbox
-for square roots around 96 bits, and far faster at 48 bits (see below).
+correctly and has the exponent range of its base type. At 48 bits a pair of
+floats is far faster than limbox (see below).
 
 To reproduce, get the CAMPARY sources (GPL, not part of this repository), then:
 
@@ -143,7 +143,7 @@ using FP32 and integers only:
 | add                           |      1438852 |   780057 |    1229778 |
 | mul                           |      1912464 |   796048 |     957217 |
 | div                           |      1057461 |   108660 |      69938 |
-| sqrt                          |      1186112 |   104339 |      30064 |
+| sqrt                          |      1186112 |   104339 |      41825 |
 | exp                           |       123821 |    55224 |       9501 |
 | log                           |        72066 |    28879 |       8745 |
 | sincos                        |        73760 |    44975 |       9679 |
