@@ -1,5 +1,5 @@
 // Measures the error of the working values of the elementary functions, in units
-// u = 2^-32W of the value. The bounds proven in docs/guide/proof.md are all at
+// u = 2^-32W of the value. The bounds proven in notes/proof.md are all at
 // least 2^20 u, and the directed modes are right as long as the error stays
 // below 2^31 u.
 //

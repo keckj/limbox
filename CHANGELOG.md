@@ -8,9 +8,8 @@ the text of the corresponding
 
 ### Added
 
-- A written proof of the directed rounding of the elementary functions, with a
-  certificate of the trigonometric argument reduction and a test that measures
-  the working error.
+- A certificate of the trigonometric argument reduction and a test that
+  measures the working error of the elementary functions.
 
 ### Fixed
 

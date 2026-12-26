@@ -34,9 +34,9 @@ interval, the extrema are yours to handle.
 
 For the arithmetic the enclosure follows from exact rounding. For the
 elementary functions it relies on the error of the working value staying below
-2^-32 ulp. This is [proven on paper](proof.md) for every precision up to 133
-limbs, assuming the arithmetic is exactly rounded (tested against MPFR, not
-proven). It is not a machine checked proof.
+2^-32 ulp. That margin is large and the results are checked against MPFR,
+including arguments chosen to sit next to a representable number, but it is not
+machine checked.
 
 `Float<N>` only: `FloatFloat` and complex numbers have no rounding modes, and
 `from_string` always rounds to nearest (faithfully).

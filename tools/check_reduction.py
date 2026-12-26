@@ -4,7 +4,7 @@
 For every precision N and every exponent E in [0, 63], no number x of N limbs in
 [2^(E-1), 2^E) is closer than 2^(E - 32 N - 114) to a multiple of pi / 2. For the angles
 of atan2, up to 135 limbs and E <= 2, the margin is 2^(E - 32 N - 40). These are
-the hypotheses of lemmas 6 and 7 of docs/guide/proof.md. Integer arithmetic only.
+the hypotheses of lemmas 6 and 7 of notes/proof.md. Integer arithmetic only.
 
 x = M 2^(E - P) with P = 32 N and M < 2^P, so x 2/pi = M a with
 a = 2^(E - P) 2/pi. By the best approximation property of continued fractions,

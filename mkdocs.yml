@@ -51,7 +51,6 @@ nav:
   - User guide:
       - Numbers and rounding: guide/numbers.md
       - Accuracy and limits: guide/accuracy.md
-      - Proof of the directed rounding: guide/proof.md
       - On the GPU: guide/gpu.md
       - Complex numbers: guide/complex.md
       - FloatFloat, 48 bits: guide/floatfloat.md

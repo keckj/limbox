@@ -58,8 +58,8 @@ auto z = limbox::div(x, y, limbox::Round::Down);
   about half an ulp in `Nearest`.
 - In directed modes their result is on the requested side of the exact value,
   within one ulp of the correctly rounded one, so `Float<N>` can be used for
-  interval arithmetic. For these functions this is
-  [proven on paper](docs/guide/proof.md) up to 133 limbs, not machine checked.
+  interval arithmetic. The error margin behind it is tested against MPFR, not
+  machine checked.
 - `sin`, `cos` and `tan` return NaN for |x| >= 2^63.
 - Precision is a multiple of 32 bits, fixed at compile time. The tabulated
   constants allow `N` up to about 128 for the elementary functions (tested up
