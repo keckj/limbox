@@ -23,6 +23,9 @@ endforeach()
 add_executable(limbox_render render.cpp)
 target_link_libraries(limbox_render PRIVATE fractal_engine PNG::PNG)
 
+add_executable(limbox_raymarch raymarch.cu)
+target_link_libraries(limbox_raymarch PRIVATE limbox::limbox PNG::PNG)
+
 find_package(OpenGL)
 find_package(glfw3 QUIET)
 find_package(GLEW QUIET)

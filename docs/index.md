@@ -10,6 +10,38 @@ precision, no allocation, usable in kernels and in plain C++17.
 3.5e-31: double precision on the left, limbox at up to 192 bits on the right.
 </figcaption>
 
+## Gallery
+
+<div class="grid cards" markdown>
+
+-   [![The Mandelbulb, ray marched](media/thumb/raymarch.jpg){ .no-zoom }](examples/raymarch.md)
+
+    **[Mandelbulb and Mandelbox](examples/raymarch.md)**
+
+-   [![A tetration fractal at 1e-31](media/thumb/deep_tetration.jpg){ .no-zoom }](examples/fractals.md)
+
+    **[Twelve fractals at 1e-31](examples/fractals.md)**
+
+-   [![A discontinuous fractal at 1e-31](media/thumb/jump.jpg){ .no-zoom }](examples/fractals.md)
+
+    **[A discontinuous map](examples/fractals.md)**
+
+-   [![Pseudospectrum of a matrix](media/thumb/pseudospectrum.jpg){ .no-zoom }](examples/pseudospectra.md)
+
+    **[Pseudospectra with Eigen](examples/pseudospectra.md)**
+
+-   [![A map of Lyapunov exponents](media/thumb/lyapunov.jpg){ .no-zoom }](examples/eigen.md)
+
+    **[Lyapunov exponents](examples/eigen.md)**
+
+-   [![The Lorenz system in five precisions](media/thumb/lorenz.jpg){ .no-zoom }](examples/lorenz.md)
+
+    **[Chaotic trajectories](examples/lorenz.md)**
+
+</div>
+
+## In a kernel
+
 ```cpp
 #include <limbox/limbox.hpp>
 
@@ -23,6 +55,8 @@ __global__ void kernel(double* out) {
     out[threadIdx.x] = limbox::to_double(s);
 }
 ```
+
+## What it does
 
 <div class="grid cards" markdown>
 

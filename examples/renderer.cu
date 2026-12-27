@@ -37,6 +37,8 @@ const KindInfo infos[KindCount] = {
     {"tetration", 0.0, 0.0, 9.0, 300},
     {"mcmullen", 0.0, 0.0, 3.0, 300},
     {"flower", 0.0, 0.0, 5.0, 200},
+    {"jump", 0.0, 0.0, 5.0, 500},
+    {"mandelbox", 0.0, 0.0, 12.0, 300},
 };
 
 __device__ float fract(float x) { return x - floorf(x); }

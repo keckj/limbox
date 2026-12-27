@@ -11,7 +11,7 @@ namespace fractal {
 // Coordinates are always stored at the highest precision.
 using Coord = limbox::Float<16>;
 
-enum Kind : int { Mandelbrot, Newton, Nova, Magnet, Collatz, Exponential, Sine, Tetration, McMullen, Flower, KindCount };
+enum Kind : int { Mandelbrot, Newton, Nova, Magnet, Collatz, Exponential, Sine, Tetration, McMullen, Flower, Jump, Mandelbox, KindCount };
 
 struct Pixel {
     float value;       // smoothed iteration count

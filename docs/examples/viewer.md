@@ -11,7 +11,7 @@ round trip through the CPU. It needs GLFW and GLEW.
 |:------|:-------|
 | mouse wheel | zoom at the cursor |
 | left drag | move |
-| `1` to `9`, `0` | choose the fractal |
+| `1` to `9`, `0`, `J`, `B` | choose the fractal |
 | `V` | next deep view |
 | `D` | force double precision, to compare when zoomed in |
 | `[` `]` `A` | force fewer or more limbs, back to automatic |

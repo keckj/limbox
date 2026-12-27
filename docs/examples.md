@@ -13,7 +13,7 @@ themselves to perturbation theory.
 
     **[Gallery of fractals](examples/fractals.md)**
 
-    Ten formulas with divisions, exponentials and trigonometry, far beyond double precision.
+    Twelve formulas with divisions, exponentials, folds and jumps, far beyond double precision.
 
 -   [![A frame of a zoom into a Julia set](media/thumb/deep_mcmullen.jpg){ .no-zoom }](examples/zooms.md)
 
@@ -26,6 +26,12 @@ themselves to perturbation theory.
     **[Interactive viewer](examples/viewer.md)**
 
     CUDA and OpenGL: zoom with the wheel, switch precision with a key.
+
+-   [![The Mandelbulb, ray marched](media/thumb/raymarch.jpg){ .no-zoom }](examples/raymarch.md)
+
+    **[Ray marching in 3D](examples/raymarch.md)**
+
+    Mandelbox and Mandelbulb, down to 1e-20 of their surface.
 
 </div>
 

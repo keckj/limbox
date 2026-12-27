@@ -59,7 +59,8 @@ target_link_libraries(app PRIVATE limbox::limbox)
 
 | | |
 |:-:|:-:|
-| ![tetration](docs/media/thumb/deep_tetration.jpg) [Fractals](https://keckj.github.io/limbox/examples/fractals/): ten formulas at 1e-31, with an interactive viewer | ![nova at 1e-100](docs/nova_1e-100.jpg) Nova at 1e-100 |
+| ![tetration](docs/media/thumb/deep_tetration.jpg) [Fractals](https://keckj.github.io/limbox/examples/fractals/): twelve formulas at 1e-31, with an interactive viewer | ![nova at 1e-100](docs/nova_1e-100.jpg) Nova at 1e-100 |
+| ![mandelbulb](docs/media/thumb/raymarch.jpg) [Ray marching in 3D](https://keckj.github.io/limbox/examples/raymarch/): Mandelbox and Mandelbulb | ![jump](docs/media/thumb/jump.jpg) [A discontinuous map](https://keckj.github.io/limbox/examples/fractals/#jump), at 1e-31 |
 | ![pseudospectrum](docs/media/thumb/pseudospectrum.jpg) [Pseudospectra](https://keckj.github.io/limbox/examples/pseudospectra/) with Eigen, down to 1e-40 | ![newton](docs/media/thumb/newton.jpg) [Newton on your equations](https://keckj.github.io/limbox/examples/eigen/#newton-on-your-own-equations), at width 6e-20 |
 | ![wilkinson](docs/media/thumb/wilkinson.jpg) [Wilkinson's polynomial](https://keckj.github.io/limbox/examples/eigen/#wilkinsons-polynomial): the roots double invents | ![lyapunov](docs/media/thumb/lyapunov.jpg) [Lyapunov exponents](https://keckj.github.io/limbox/examples/eigen/#lyapunov-exponents) |
 

@@ -278,4 +278,50 @@ struct FlowerFormula {
     }
 };
 
+// z <- (z - sign(Re z))^2 + p: discontinuous across the imaginary axis, so
+// neighbouring orbits can be torn apart at any iteration.
+struct JumpFormula {
+    template <class R>
+    static LIMBOX_HD void init(Complex<R>& z, const Complex<R>&) {
+        z = {R(0.0), R(0.0)};
+    }
+    template <class R>
+    static LIMBOX_HD bool step(Complex<R>& z, const Complex<R>& p, int n, Pixel& out) {
+        const Complex<R> w = {to_double(z.re) < 0.0 ? z.re + R(1.0) : z.re - R(1.0), z.im};
+        z = sqr(w) + p;
+        const double r2 = abs2(to_double(z.re), to_double(z.im));
+        if (r2 < 1e6) return false;
+        out = {static_cast<float>(n + 1 - ::log2(::log(r2) / ::log(1e6))), 1};
+        return true;
+    }
+};
+
+// The plane z = 0 of the Mandelbox of scale -1.5: box fold, sphere fold, scale.
+struct MandelboxFormula {
+    template <class R>
+    static LIMBOX_HD void init(Complex<R>& z, const Complex<R>& p) {
+        z = p;
+    }
+    template <class R>
+    static LIMBOX_HD bool step(Complex<R>& z, const Complex<R>& p, int n, Pixel& out) {
+        const auto fold = [](R& v) {
+            if (to_double(v) > 1.0) v = R(2.0) - v;
+            else if (to_double(v) < -1.0) v = R(-2.0) - v;
+        };
+        fold(z.re);
+        fold(z.im);
+        const R q = norm(z);
+        const double qd = to_double(q);
+        if (qd < 1.0) {
+            const R k = qd < 0.25 ? R(4.0) : R(1.0) / q;
+            z = {z.re * k, z.im * k};
+        }
+        z = {R(-1.5) * z.re + p.re, R(-1.5) * z.im + p.im};
+        const double r2 = abs2(to_double(z.re), to_double(z.im));
+        if (r2 < 1e4) return false;
+        out = {static_cast<float>(n + 1), 1};
+        return true;
+    }
+};
+
 }  // namespace fractal

@@ -10,6 +10,8 @@ the text of the corresponding
 
 - `limbox/eigen.hpp`: `limbox::Float<N>` as an Eigen scalar.
 - limbox compiles under NVRTC.
+- 3D example: the Mandelbox and the Mandelbulb ray marched in multiprecision.
+- Two more fractals: a discontinuous map and the Mandelbox slice.
 - Pseudospectra example, with Eigen compiled at run time.
 - More Eigen examples: perturbed roots of Wilkinson's polynomial, Newton basins
   of your own equations, the flip map of a triple pendulum, Lyapunov exponents.

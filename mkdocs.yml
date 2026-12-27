@@ -66,6 +66,7 @@ nav:
       - Fractals:
           - Gallery: examples/fractals.md
           - Zoom videos: examples/zooms.md
+          - Ray marching in 3D: examples/raymarch.md
           - Interactive viewer: examples/viewer.md
       - When double fails:
           - Completely wrong results: examples/pitfalls.md

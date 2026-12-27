@@ -94,6 +94,26 @@ Newton's method on z^8 + 15 z^4 - 16, one hue per root.
 |:-:|:-:|
 | ![flower](../media/home_flower.jpg) | ![flower at 1e-31](../media/deep_flower.jpg) |
 
+## Jump
+
+A discontinuous map: the sign of \(\mathrm{Re}\, z\) moves the point before it
+is squared, which tears the set along straight cuts, at every scale.
+
+\[ z_{n+1} = \left( z_n - \operatorname{sign}(\mathrm{Re}\, z_n) \right)^2 + c \]
+
+| whole set | 1e-31, `--deep 11` |
+|:-:|:-:|
+| ![jump](../media/home_jump.jpg) | ![jump at 1e-31](../media/deep_jump.jpg) |
+
+## Mandelbox slice
+
+The plane \(z = 0\) of the [Mandelbox](raymarch.md): a box fold and a sphere fold,
+two piecewise definitions per iteration.
+
+| whole set | 1e-31, `--deep 12` |
+|:-:|:-:|
+| ![mandelbox](../media/home_mandelbox.jpg) | ![mandelbox at 1e-31](../media/deep_mandelbox.jpg) |
+
 ## Nova at 1e-100
 
 384 bits, `--deep 7`.

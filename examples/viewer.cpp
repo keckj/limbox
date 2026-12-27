@@ -29,6 +29,7 @@ const char* help =
     "left drag     move\n"
     "1 ... 9, 0    mandelbrot newton nova magnet collatz exponential sine tetration\n"
     "              mcmullen flower\n"
+    "J  B          jump, mandelbox slice\n"
     "V             next deep view (presets)\n"
     "D             toggle forced double precision (to compare when zoomed in)\n"
     "[ ] / A       force fewer or more limbs / back to automatic\n"
@@ -236,7 +237,9 @@ void on_key(GLFWwindow* window, int key, int, int action, int) {
     if (key >= GLFW_KEY_1 && key <= GLFW_KEY_9) digit = key - GLFW_KEY_1;
     if (key >= GLFW_KEY_KP_1 && key <= GLFW_KEY_KP_9) digit = key - GLFW_KEY_KP_1;
     if (key == GLFW_KEY_0 || key == GLFW_KEY_KP_0) digit = 9;
-    static_assert(KindCount == 10, "one digit key per fractal");
+    if (key == GLFW_KEY_J) digit = Jump;
+    if (key == GLFW_KEY_B) digit = Mandelbox;
+    static_assert(KindCount == 12, "one key per fractal");
     if (digit >= 0) {
         app.view = home_view(digit);
         app.dirty = true;
