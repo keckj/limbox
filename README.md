@@ -224,6 +224,12 @@ time ([page](https://keckj.github.io/limbox/examples/pseudospectra/)).
 
 ![Pseudospectrum in double (left) and Float<4> (right)](docs/media/pseudospectrum_limacon.jpg)
 
+[Four more](https://keckj.github.io/limbox/examples/eigen/): the roots of
+Wilkinson's polynomial, Newton basins of your own equations, a triple pendulum
+and Lyapunov exponents. Newton at width 6e-20, `double` then `Float<4>`:
+
+![Newton basins at width 6e-20](docs/media/newton_deep.jpg)
+
 ## License
 
 MIT

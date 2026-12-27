@@ -11,6 +11,8 @@ the text of the corresponding
 - `limbox/eigen.hpp`: `limbox::Float<N>` as an Eigen scalar.
 - limbox compiles under NVRTC.
 - Pseudospectra example, with Eigen compiled at run time.
+- More Eigen examples: perturbed roots of Wilkinson's polynomial, Newton basins
+  of your own equations, the flip map of a triple pendulum, Lyapunov exponents.
 - Documentation: formulas in LaTeX, performance charts drawn by
   `tools/plot_docs.py`; `limbox_bench --csv`.
 - A certificate of the trigonometric argument reduction and a test that

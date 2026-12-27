@@ -37,12 +37,14 @@ endif()
 if(LIMBOX_EIGEN_DIR)
     find_package(CUDAToolkit REQUIRED)
     list(GET CUDAToolkit_INCLUDE_DIRS 0 LIMBOX_CUDA_INCLUDE)
-    add_executable(limbox_pseudospectrum pseudospectrum.cpp)
-    target_include_directories(limbox_pseudospectrum PRIVATE
-        ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES} ${LIMBOX_EIGEN_DIR})
-    target_compile_definitions(limbox_pseudospectrum PRIVATE
-        LIMBOX_INCLUDE="${PROJECT_SOURCE_DIR}/include" EIGEN_INCLUDE="${LIMBOX_EIGEN_DIR}"
-        CUDA_INCLUDE="${LIMBOX_CUDA_INCLUDE}" EXAMPLES_INCLUDE="${CMAKE_CURRENT_SOURCE_DIR}")
-    target_link_libraries(limbox_pseudospectrum PRIVATE limbox::limbox CUDA::nvrtc CUDA::cuda_driver PNG::PNG)
-    set_source_files_properties(pseudospectrum.cpp PROPERTIES COMPILE_OPTIONS "-x;c++")
+    foreach(name pseudospectrum wilkinson newton_system pendulum lyapunov)
+        add_executable(limbox_${name} ${name}.cpp)
+        target_include_directories(limbox_${name} PRIVATE
+            ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES} ${LIMBOX_EIGEN_DIR})
+        target_compile_definitions(limbox_${name} PRIVATE
+            LIMBOX_INCLUDE="${PROJECT_SOURCE_DIR}/include" EIGEN_INCLUDE="${LIMBOX_EIGEN_DIR}"
+            CUDA_INCLUDE="${LIMBOX_CUDA_INCLUDE}" EXAMPLES_INCLUDE="${CMAKE_CURRENT_SOURCE_DIR}")
+        target_link_libraries(limbox_${name} PRIVATE limbox::limbox CUDA::nvrtc CUDA::cuda_driver PNG::PNG)
+        set_source_files_properties(${name}.cpp PROPERTIES COMPILE_OPTIONS "-x;c++")
+    endforeach()
 endif()
