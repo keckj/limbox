@@ -9,7 +9,13 @@ the surface turns into blocks.
 
 ![double against Float<4> at 1e-15](../media/raymarch_compare.jpg)
 
-## The whole bulb
+## Zoom into the Mandelbulb
+
+<video controls loop muted playsinline preload="metadata" poster="../../media/raymarch_bulb.jpg">
+<source src="../../media/mandelbulb.mp4" type="video/mp4">
+</video>
+<figcaption>From the whole bulb down to a distance of 1e-18, at the precision each
+depth needs.</figcaption>
 
 ![The Mandelbulb of power 8](../media/raymarch_bulb.jpg)
 
