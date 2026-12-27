@@ -1,8 +1,9 @@
 # Pseudospectra, with Eigen
 
 How small a singular value can a GPU compute? For the \(32 \times 32\) matrix of
-this example, `double` stops near \(10^{-18}\) and `limbox::Float<4>` follows the
-reference down to about \(10^{-40}\).
+this example, `double` cannot resolve values below about \(10^{-18}\): its picture
+goes down to \(10^{-22}\), but only as rounding noise. `limbox::Float<4>` reaches
+\(10^{-41}\) and follows the reference.
 
 ![log10 of the smallest singular value against |z|, in double, Float<4> and reference](../media/pseudospectrum_curve_light.svg#only-light)
 ![log10 of the smallest singular value against |z|, in double, Float<4> and reference](../media/pseudospectrum_curve_dark.svg#only-dark)
@@ -63,4 +64,5 @@ the C++ that fills the diagonals of `T`:
 
 Pixels are computed in batches of 16384, whose workspace takes about 1.5 GiB of
 GPU memory with `Float<4>`. At 640 x 640 on an RTX 5090, compilation included, a
-picture takes about 4 s in `double` and 9 to 17 s with `Float<4>`.
+picture takes about 5 s in `double` and 14 s with `Float<4>`, measured on the RTX
+5090 with the `limacon` preset.

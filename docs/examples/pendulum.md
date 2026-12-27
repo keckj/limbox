@@ -19,3 +19,5 @@ After the [setup](../guide/eigen.md#build-the-examples):
 cmake --build build --target limbox_pendulum
 ./build/examples/limbox_pendulum 640 out.png 30
 ```
+
+At 640 pixels this takes about 100 s on an RTX 5090.

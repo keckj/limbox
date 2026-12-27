@@ -65,7 +65,7 @@ scalars side by side. See the [setup](guide/eigen.md#build-the-examples).
 
     **[Pseudospectra](examples/pseudospectra.md)**
 
-    Singular values down to 1e-40, where doubles stop at 1e-18.
+    Singular values down to 1e-41, where doubles cannot resolve below 1e-18.
 
 -   [![Roots of the Wilkinson polynomial](media/thumb/wilkinson.jpg){ .no-zoom }](examples/wilkinson.md)
 

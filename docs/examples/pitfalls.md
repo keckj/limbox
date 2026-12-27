@@ -1,21 +1,19 @@
 # Cancellation and ill-conditioning
 
 Three classic computations where rounding ruins the result, run at increasing
-precisions by `limbox_pitfalls`:
+precisions by [`examples/host/pitfalls.cpp`](https://github.com/keckj/limbox/blob/main/examples/host/pitfalls.cpp):
 
 ```text
 precision              Rump   Muller u80   Hilbert 20
 exact             -0.827396     5.000000            0
 FloatFloat     -5.66684e+22   100.000000         71.9
-double         -1.18059e+21   100.000000         36.8
+double         -1.18059e+21   100.000000         58.5
 96 bits              1.1726   100.000000      0.00646
 128 bits          -0.827396   100.000000      2.4e-11
 192 bits          -0.827396   100.000000     6.15e-31
 256 bits          -0.827396   100.000000     4.63e-51
 512 bits          -0.827396     5.000000       8e-127
 ```
-
-The wrong digits depend on the compiler and its options.
 
 ## Rump: cancellation
 
