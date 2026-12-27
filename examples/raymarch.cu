@@ -227,10 +227,9 @@ __global__ void march_kernel(const Job job, Ray* rays, std::uint32_t* image) {
         const double rim = ::pow(1.0 - ::fmax(dot(n, (-1.0) * dir), 0.0), 3.0);
         // Crevices take many steps to reach: cheap ambient occlusion.
         const double occlusion = ::exp(-ray.steps / 160.0);
-        const double t = 0.45 * ::log(1.0 + 4.0 * trap);
-        const Vec base = {0.5 + 0.45 * ::cos(6.2832 * (t + 0.00)),
-                          0.5 + 0.45 * ::cos(6.2832 * (t + 0.15)),
-                          0.5 + 0.45 * ::cos(6.2832 * (t + 0.35))};
+        // Two close tones, so that the colour stays put during a zoom.
+        const double t = ::fmin(::fmax(0.5 * trap, 0.0), 1.0);
+        const Vec base = (1.0 - t) * Vec{0.75, 0.42, 0.22} + t * Vec{0.78, 0.74, 0.66};
         Vec color = ((0.12 + 1.15 * diffuse) * (0.25 + 0.75 * occlusion)) * base;
         color = color + (0.25 * rim * occlusion) * Vec{0.4, 0.6, 1.0};
         const double fog = ::fmin(::fmax(ray.s / job.distance - 1.0, 0.0) / 3.0, 1.0);

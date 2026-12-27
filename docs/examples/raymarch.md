@@ -8,7 +8,15 @@ to the surface.
 
 ![The Mandelbulb of power 8](../media/raymarch_bulb.jpg)
 
-## Zoom into the Mandelbox
+## Zoom into the Mandelbulb
+
+<video autoplay loop muted playsinline controls poster="../../media/raymarch_bulb.jpg">
+<source src="../../media/mandelbulb.mp4" type="video/mp4">
+</video>
+<figcaption>From the whole bulb down to a distance of 1e-3. At this depth double
+precision would be enough.</figcaption>
+
+## Deep into the Mandelbox
 
 ![The Mandelbox at 1e-20](../media/raymarch_deep.jpg)
 
@@ -61,7 +69,8 @@ stretched into long smooth streaks that make poor pictures.
 ## Run it
 
 ```sh
-./build/examples/limbox_raymarch --object bulb --depth 3 --out bulb.png
+./build/examples/limbox_raymarch --object bulb --aim 0,0 --depth 3 --out bulb.png
+./build/examples/limbox_raymarch --object bulb --explore 2 --depth 1e-3 --zoom 720 --out 'bulb/%04d.png'
 ./build/examples/limbox_raymarch --object box --explore 2 --depth 1e-20 --out deep.png
 ./build/examples/limbox_raymarch --object box --explore 2 --depth 1e-14 --limbs 0 --out double.png
 ./build/examples/limbox_raymarch --object box --explore 2 --depth 1e-20 --zoom 720 --out 'zoom/%04d.png'
