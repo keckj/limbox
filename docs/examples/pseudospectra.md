@@ -48,13 +48,9 @@ At 640 x 640 on an RTX 5090, compilation included: about 4 s in double, 9 to
 
 ## Run it
 
-The kernel is compiled at run time, with
-[eigen-nvrtc](https://github.com/keckj/eigen-nvrtc), an Eigen that NVRTC accepts.
+After the [setup](../guide/eigen.md#the-examples):
 
 ```sh
-git clone --depth 1 --branch 5.0.1-nvrtc https://github.com/keckj/eigen-nvrtc.git
-cmake -S . -B build -DLIMBOX_EIGEN_DIR=$PWD/eigen-nvrtc
-cmake --build build --target limbox_pseudospectrum
 ./build/examples/limbox_pseudospectrum limacon 640 out.png
 ```
 
@@ -65,12 +61,5 @@ itself, as the C++ that fills the diagonals of `T`:
 ./build/examples/limbox_pseudospectrum "c[1] = 1; c[3] = 0.6; c[5] = 0.5;" 640 out.png
 ```
 
-## limbox as an Eigen scalar
-
-`<limbox/eigen.hpp>` provides `NumTraits`, so that
-`Eigen::Matrix<limbox::Float<4>, 6, 6>` works, with nvcc, a host compiler or
-NVRTC. Under NVRTC everything in `<limbox/limbox.hpp>` compiles; `io.hpp`
-(decimal strings) is host and nvcc only.
-
-On the GPU, keep the matrices small. The example does its own LU decomposition
-with Eigen expressions: `PartialPivLU` crashed at 64 x 64 in device code.
+The example does its own LU decomposition with Eigen expressions, because
+`PartialPivLU` crashed at 64 x 64 in device code.

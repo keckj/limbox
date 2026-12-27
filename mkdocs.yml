@@ -60,15 +60,19 @@ nav:
       - Complex numbers: guide/complex.md
       - FloatFloat, 48 bits: guide/floatfloat.md
       - Decimal input and output: guide/io.md
+      - Eigen and NVRTC: guide/eigen.md
   - Examples:
       - Overview: examples.md
-      - Gallery of fractals: examples/fractals.md
-      - Zoom videos: examples/zooms.md
-      - Trusting a chaotic trajectory: examples/lorenz.md
-      - When double is completely wrong: examples/pitfalls.md
-      - Pseudospectra with Eigen: examples/pseudospectra.md
-      - More with Eigen: examples/eigen.md
-      - The interactive viewer: examples/viewer.md
+      - Fractals:
+          - Gallery: examples/fractals.md
+          - Zoom videos: examples/zooms.md
+          - Interactive viewer: examples/viewer.md
+      - When double fails:
+          - Completely wrong results: examples/pitfalls.md
+          - Chaotic trajectories: examples/lorenz.md
+      - With Eigen:
+          - Pseudospectra: examples/pseudospectra.md
+          - Four more: examples/eigen.md
   - Performance: performance.md
   - API reference: api.md
   - Changelog: changelog.md

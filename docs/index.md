@@ -46,6 +46,16 @@ __global__ void kernel(double* out) {
     [`FloatFloat`](guide/floatfloat.md) is several times faster than `double`
     on a consumer GPU.
 
+-   **Works with Eigen**
+
+    `Float<N>` is an [Eigen scalar](guide/eigen.md), including in kernels
+    compiled at run time with NVRTC.
+
+-   **Tested against MPFR**
+
+    Every operation, in every rounding mode, on the host and on the GPU.
+    [Accuracy and limits](guide/accuracy.md).
+
 </div>
 
 [Get started](getting-started.md){ .md-button .md-button--primary }

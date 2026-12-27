@@ -11,6 +11,7 @@ default.
 | `limbox/limbox.hpp` | numbers, arithmetic, elementary functions, `FloatFloat` |
 | `limbox/complex.hpp` | `Complex<T>` |
 | `limbox/io.hpp` | decimal strings (host) |
+| `limbox/eigen.hpp` | `Eigen::NumTraits` for `Float<N>`, see [Eigen and NVRTC](guide/eigen.md) |
 | `limbox/version.hpp` | `LIMBOX_VERSION_STRING` and its parts |
 
 ## Values

@@ -42,4 +42,5 @@ ctest --test-dir build --output-on-failure
 ```
 
 Without CUDA, add `-DLIMBOX_CUDA=OFF`: the host tests and the CPU examples are
-still built.
+still built. The fractal programs also need libpng, the viewer GLFW and GLEW,
+and the [Eigen examples](guide/eigen.md) eigen-nvrtc.

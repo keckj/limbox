@@ -1,14 +1,10 @@
 # Four more examples with Eigen
 
 Each program compiles its kernel at run time with NVRTC and
-[eigen-nvrtc](https://github.com/keckj/eigen-nvrtc), once in `double` and once
+[eigen-nvrtc](https://github.com/keckj/eigen-nvrtc), at least once in `double` and once
 with a limbox scalar, so that Eigen's solvers run unchanged in both.
 
-```sh
-git clone --depth 1 --branch 5.0.1-nvrtc https://github.com/keckj/eigen-nvrtc.git
-cmake -S . -B build -DLIMBOX_EIGEN_DIR=$PWD/eigen-nvrtc
-cmake --build build
-```
+See the [setup](../guide/eigen.md#the-examples).
 
 ## Wilkinson's polynomial
 

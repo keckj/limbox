@@ -1,9 +1,17 @@
 # limbox
 
+[![host tests](https://github.com/keckj/limbox/actions/workflows/host-tests.yml/badge.svg)](https://github.com/keckj/limbox/actions/workflows/host-tests.yml)
+[![docs](https://github.com/keckj/limbox/actions/workflows/docs.yml/badge.svg)](https://keckj.github.io/limbox/)
+[![release](https://img.shields.io/github/v/release/keckj/limbox)](https://github.com/keckj/limbox/releases/latest)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 MPFR-like multiprecision floating point numbers for CUDA: header only, fixed
 precision, no allocation, usable in kernels and in plain C++17.
 
-**[Documentation and examples](https://keckj.github.io/limbox/)**
+**[Documentation](https://keckj.github.io/limbox/)** |
+**[Getting started](https://keckj.github.io/limbox/getting-started/)** |
+**[Examples](https://keckj.github.io/limbox/examples/)** |
+**[API](https://keckj.github.io/limbox/api/)**
 
 ![A view at 1e-31 in double precision (left) and with limbox (right)](docs/double_vs_limbox.jpg)
 
@@ -16,7 +24,7 @@ precision, no allocation, usable in kernels and in plain C++17.
 using Real = limbox::Float<6>;  // 6 x 32 = 192 bits of mantissa
 
 __global__ void kernel(double* out) {
-    const Real x = Real(2.0);
+    const Real x(2.0);
     const Real y = limbox::sqrt(x) + limbox::exp(-x) / Real(3.0);
     Real s, c;
     limbox::sincos(y, s, c);
@@ -24,48 +32,19 @@ __global__ void kernel(double* out) {
 }
 ```
 
-## What it does
+## Features
 
-- `limbox::Float<N>`: `32 N` bits of mantissa and a 32 bit exponent, with the
-  MPFR conventions (mantissa in [0.5, 1), signed zeros, infinities, NaN).
-- Rounding modes `Nearest`, `TowardZero`, `Up`, `Down`, `Away`.
-- `add`, `sub`, `mul`, `sqr`, `div`, `sqrt`, `cbrt`, `fma`, `fms`, `mul_u32`,
-  `div_u32`: correctly rounded.
-- `floor`, `ceil`, `round`, `roundeven`, `trunc`, `frac`, `fmin`, `fmax`,
-  `copysign`, `mul_2exp`: exact.
-- `exp`, `expm1`, `exp2`, `exp10`, `log`, `log1p`, `log2`, `log10`, `sin`,
-  `cos`, `tan`, `sincos`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`,
-  `tanh`, `sinhcosh`, `asinh`, `acosh`, `atanh`, `hypot`, `pow`, `pow_int`;
-  constants pi, 2/pi, ln 2, ln 10.
-- `limbox::Complex<T>` over `Float<N>`, `FloatFloat` or `double`
-  (`limbox/complex.hpp`):
-  arithmetic, `norm`, `abs`, `arg`, `conj`, `sqrt`, `exp`, `log`, `sin`, `cos`.
-- Decimal input and output on the host (`limbox/io.hpp`).
-- `limbox::FloatFloat`: a fast 48 bit pair of floats with its own elementary
-  functions, see below.
-
-Operators (`+ - * /`, comparisons) round to nearest. The named functions take
-an optional rounding mode:
-
-```cpp
-auto z = limbox::div(x, y, limbox::Round::Down);
-```
-
-### Accuracy and limits
-
-- Elementary functions are evaluated with 64 extra bits and rounded once. In
-  `Nearest` the error is at most about half an ulp; in rare hard cases the
-  result is not the correctly rounded one but its neighbour.
-- In directed modes their result is on the requested side of the exact value,
-  within one ulp of the correctly rounded one, so `Float<N>` can be used for
-  interval arithmetic. The error margin behind it is tested against MPFR.
-- `sin`, `cos` and `tan` return NaN for |x| >= 2^63.
-- Precision is a multiple of 32 bits, fixed at compile time. The tabulated
-  constants allow `N` up to about 128 for the elementary functions (tested up
-  to 32); `sin`, `cos`, `tan` and `atan` stop at 133.
-- Exponents are in [-(2^30 - 1), 2^30 - 1]. There are no subnormals and no
-  exception flags.
-- Decimal conversions are faithful (error below one ulp).
+- **`limbox::Float<N>`**: `32 N` bits of mantissa and a 32 bit exponent, with
+  the MPFR conventions (signed zeros, infinities, NaN) and five rounding modes.
+- **Correctly rounded** `+ - * /`, `sqrt`, `cbrt`, `fma`, the same bits on the
+  CPU and on the GPU.
+- **Elementary functions** in kernels: exponentials, logarithms, trigonometric
+  and hyperbolic functions and their inverses, `pow`, `hypot`.
+- **`limbox::FloatFloat`**: a fast 48 bit pair of floats, for when `double` is
+  almost enough and FP64 is slow.
+- **`limbox::Complex<T>`**, decimal input and output, and
+  [Eigen](https://keckj.github.io/limbox/guide/eigen/) support, including under
+  NVRTC (on `main`, not yet released).
 
 ## Use it
 
@@ -76,11 +55,54 @@ add_subdirectory(limbox)               # or find_package(limbox) once installed
 target_link_libraries(app PRIVATE limbox::limbox)
 ```
 
+## Examples
+
+| | |
+|:-:|:-:|
+| ![tetration](docs/media/thumb/deep_tetration.jpg) [Fractals](https://keckj.github.io/limbox/examples/fractals/): ten formulas at 1e-31, with an interactive viewer | ![nova at 1e-100](docs/nova_1e-100.jpg) Nova at 1e-100 |
+| ![pseudospectrum](docs/media/thumb/pseudospectrum.jpg) [Pseudospectra](https://keckj.github.io/limbox/examples/pseudospectra/) with Eigen, down to 1e-40 | ![newton](docs/media/thumb/newton.jpg) [Newton on your equations](https://keckj.github.io/limbox/examples/eigen/#newton-on-your-own-equations), at width 6e-20 |
+| ![wilkinson](docs/media/thumb/wilkinson.jpg) [Wilkinson's polynomial](https://keckj.github.io/limbox/examples/eigen/#wilkinsons-polynomial): the roots double invents | ![lyapunov](docs/media/thumb/lyapunov.jpg) [Lyapunov exponents](https://keckj.github.io/limbox/examples/eigen/#lyapunov-exponents) |
+
+Also: [computations where `double` is completely
+wrong](https://keckj.github.io/limbox/examples/pitfalls/),
+[how far a chaotic trajectory can be
+trusted](https://keckj.github.io/limbox/examples/lorenz/) and a [triple
+pendulum](https://keckj.github.io/limbox/examples/eigen/#the-flip-map-of-a-triple-pendulum).
+
+## Performance
+
+RTX 5090 against MPFR on one core of an i7-9700K, on a logarithmic scale. The
+GPU figures are the aggregate throughput of many independent threads, not the
+latency of one operation.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/perf_throughput_dark.svg">
+  <img alt="Throughput from 64 to 512 bits, limbox on the GPU against MPFR" src="docs/media/perf_throughput_light.svg">
+</picture>
+
+See the [performance page](https://keckj.github.io/limbox/performance/) for the
+comparison with CAMPARY, and
+[FloatFloat](https://keckj.github.io/limbox/guide/floatfloat/) for the 48 bit
+type.
+
+## Accuracy and limits
+
+- Elementary functions are evaluated with 64 extra bits and rounded once. In
+  `Nearest` the error is at most about half an ulp; in rare hard cases the
+  result is not the correctly rounded one but its neighbour. In directed modes
+  it is on the requested side of the exact value, within one ulp of the
+  correctly rounded one.
+- Precision is a multiple of 32 bits, fixed at compile time.
+- `sin`, `cos` and `tan` return NaN for |x| >= 2^63.
+- No subnormals, no exception flags.
+
+The details are in [Accuracy and
+limits](https://keckj.github.io/limbox/guide/accuracy/).
+
 ## Tests
 
-Every operation is compared with [MPFR](https://www.mpfr.org/) on random and
-adversarial operands (near cancellations, halfway cases, special values, ends
-of the exponent range), in all rounding modes, both on the host and on the GPU.
+Operations are compared with [MPFR](https://www.mpfr.org/) on random and
+adversarial operands, on the host and on the GPU.
 
 ```sh
 cmake -B build -G Ninja
@@ -90,146 +112,6 @@ ctest --test-dir build --output-on-failure
 
 Needs `libmpfr-dev`; CUDA is optional (`-DLIMBOX_CUDA=OFF` to skip it).
 
-## Performance
-
-RTX 5090 against MPFR on one core of an i7-9700K, on a logarithmic scale
-(`build/bench/limbox_bench`). The GPU figures are the aggregate throughput of
-many independent threads, not the latency of one operation.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/perf_throughput_dark.svg">
-  <img alt="Throughput from 64 to 512 bits, limbox on the GPU against MPFR" src="docs/media/perf_throughput_light.svg">
-</picture>
-
-### Against CAMPARY
-
-[CAMPARY](https://homepages.laas.fr/mmjoldes/campary/) represents a number as
-an unevaluated sum of floating point terms. Same GPU, same dependent chains,
-with its fast (not certified) operators, its default. Speed of limbox divided by
-speed of CAMPARY, above 1 when limbox is faster:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/perf_campary_dark.svg">
-  <img alt="Speed of limbox relative to CAMPARY" src="docs/media/perf_campary_light.svg">
-</picture>
-
-The double expansions pay the FP64 rate of a consumer GPU (1/64 of FP32): on a
-GPU with fast FP64 these ratios would be far smaller. CAMPARY reaches its
-nominal precision within a few bits on random operands, but it does not round
-correctly and has the exponent range of its base type. At 48 bits a pair of
-floats is far faster than limbox (see below).
-
-To reproduce, get the CAMPARY sources (GPL, not part of this repository), then:
-
-```sh
-cmake -B build -DCAMPARY_DIR=/path/to/CAMPARY
-cmake --build build --target limbox_vs_campary_float limbox_vs_campary_double
-```
-
-## 48 bits: FloatFloat
-
-A gaming GPU runs FP64 at 1/64 of its FP32 rate. `limbox::FloatFloat`, an
-unevaluated sum of two floats, gives about 48 bits (against 53 for `double`)
-using FP32 and integers only:
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/perf_floatfloat_dark.svg">
-  <img alt="Throughput of FloatFloat, double and Float<2>" src="docs/media/perf_floatfloat_light.svg">
-</picture>
-
-It has the functions listed above for `Float<N>` (arithmetic, rounding to
-integers, elementary functions, `Complex<FloatFloat>`, decimal conversions with
-`to_string` and `floatfloat_from_string`), but it is not an MPFR number:
-
-- the exponent range is that of `float`, and the full precision needs a result
-  above 2^-100;
-- there are no rounding modes and no correct rounding. Errors are counted in
-  units of 2^-48: the arithmetic has proven bounds of 3.01 (add, sub), 5 (mul),
-  16 (div) and 25/8 (sqrt); for the elementary functions, the largest error
-  observed against MPFR on random arguments is below 7, except `pow`, whose
-  error grows with |y log x| (70 for x, y below 10);
-- the arithmetic gives the same bits on the host and on the GPU, the elementary
-  functions need not.
-
-Do not compile with `-use_fast_math`.
-
-## Fractal examples
-
-The examples iterate every pixel at full precision. Deep zoomers for the
-Mandelbrot set usually avoid that with *perturbation theory* (one precise
-reference orbit, then cheap low precision deltas). That trick relies on
-formulas whose delta recurrence is simple and well conditioned. With divisions,
-exponentials or trigonometric functions it becomes delicate or is simply not
-implemented, and direct high precision iteration is the straightforward way.
-
-| Key | `--fractal`   | Iteration                                      |
-|----:|:--------------|:-----------------------------------------------|
-|   1 | `mandelbrot`  | z² + c (the reference case)                    |
-|   2 | `newton`      | Newton's method on z³ - 1                      |
-|   3 | `nova`        | z - (z³ - 1) / 3z² + c                         |
-|   4 | `magnet`      | ((z² + c - 1) / (2z + c - 2))²                 |
-|   5 | `collatz`     | (2 + 7z - (2 + 5z) cos πz) / 4                 |
-|   6 | `exponential` | exp(z) + c                                     |
-|   7 | `sine`        | Julia set of (1 + 0.4i) sin z                  |
-|   8 | `tetration`   | c^c^c^..., as z ← exp(z log c)                 |
-|   9 | `mcmullen`    | Julia set of z² - 1 / (16 z²)                  |
-|   0 | `flower`      | Newton's method on z^8 + 15 z^4 - 16           |
-
-The precision follows the zoom: `FloatFloat` while it resolves the pixels, then
-`double`, then 96, 128, 192, 256, 384 or 512 bits.
-
-```sh
-# Interactive, CUDA and OpenGL interoperability (needs GLFW and GLEW)
-./build/examples/limbox_viewer
-
-# Without a window (needs libpng)
-./build/examples/limbox_render --deep 5 --size 1920x1080 --out exp.png
-./build/examples/limbox_render --fractal nova --explore 1e-40 --seed 3
-```
-
-In the viewer: wheel to zoom, drag to move, `1`-`9` and `0` to choose the fractal, `V`
-for the deep views, `D` to see what double precision would give, `+`/`-` for
-the iterations, `H` for the full list.
-
-The computation is cut into short kernel launches, so the display stays
-responsive when the same GPU drives the screen.
-
-### Gallery
-
-All views are far beyond double precision; the coordinates are in
-[`examples/presets.hpp`](examples/presets.hpp).
-
-| | |
-|:-:|:-:|
-| ![mandelbrot](docs/mandelbrot.jpg) mandelbrot, 1e-31 | ![newton](docs/newton.jpg) newton, 1e-31 |
-| ![nova](docs/nova.jpg) nova, 1e-31 | ![magnet](docs/magnet.jpg) magnet, 1e-31 |
-| ![collatz](docs/collatz.jpg) collatz, 1e-31 | ![exponential](docs/exponential.jpg) exponential, 1e-31 |
-| ![sine](docs/sine.jpg) sine, 1e-31 | ![nova at 1e-100](docs/nova_1e-100.jpg) nova, 1e-100 |
-
-As a sanity check of the automatic precision, each view was also rendered at 512
-bits: at 1e-31 (192 bits) at most 0.5 % of the pixels differ, at 1e-100 (384
-bits) 1.5 %. In double precision, 72 to 100 % of the pixels are wrong.
-
-## Other examples
-
-`limbox_lorenz` measures how long a chaotic trajectory can be trusted in each
-precision, `limbox_pitfalls` runs three classic computations where `double` is
-completely wrong. Both run on the CPU. See the
-[documentation](https://keckj.github.io/limbox/examples/).
-
-With [eigen-nvrtc](https://github.com/keckj/eigen-nvrtc) and
-`-DLIMBOX_EIGEN_DIR=...`, `limbox_pseudospectrum` draws the pseudospectra of a
-non normal matrix, in `double` and in 128 bits, from a kernel compiled at run
-time ([page](https://keckj.github.io/limbox/examples/pseudospectra/)).
-
-![Pseudospectrum in double (left) and Float<4> (right)](docs/media/pseudospectrum_limacon.jpg)
-
-[Four more](https://keckj.github.io/limbox/examples/eigen/): the roots of
-Wilkinson's polynomial, Newton basins of your own equations, a triple pendulum
-and Lyapunov exponents. Newton at width 6e-20, `double` then `Float<4>`:
-
-![Newton basins at width 6e-20](docs/media/newton_deep.jpg)
-
 ## License
 
-MIT
+[MIT](LICENSE)
