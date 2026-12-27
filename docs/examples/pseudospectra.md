@@ -28,6 +28,8 @@ inverse iteration on \(B B^{\mathsf T}\):
 The same kernel is compiled twice, in `double` (left) and with
 `limbox::Float<4>` (right). Each contour line is two decades.
 
+![disc](../media/pseudospectrum_disc.jpg)
+
 ![limacon](../media/pseudospectrum_limacon.jpg)
 
 ![trefoil](../media/pseudospectrum_trefoil.jpg)
