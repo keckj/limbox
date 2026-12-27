@@ -1,15 +1,15 @@
 # Complex numbers
 
-`limbox/complex.hpp` provides `limbox::Complex<T>` for `T` equal to `Float<N>`,
-`FloatFloat` or `double`, so the same code runs in all three.
+`limbox::Complex<T>` works with `T` equal to `Float<N>`, `FloatFloat` or
+`double`, so the same code runs in all three.
 
 ```cpp
-#include <limbox/complex.hpp>
+#include <limbox/limbox.hpp>
 
 using limbox::Complex;
 using Real = limbox::Float<6>;
 
-__host__ __device__ int escape(const Complex<Real>& c, int max_iter) {
+LIMBOX_HD int escape(const Complex<Real>& c, int max_iter) {
     Complex<Real> z = {Real(0.0), Real(0.0)};
     for (int n = 0; n < max_iter; ++n) {
         z = sqr(z) + c;
@@ -19,6 +19,6 @@ __host__ __device__ int escape(const Complex<Real>& c, int max_iter) {
 }
 ```
 
-Available: `+ - * /`, `sqr`, `norm`, `abs`, `arg`, `conj`, `sqrt`, `exp`,
-`log`, `sin`, `cos`. These are compositions of real operations: their parts are
-accurate, but not correctly rounded.
+`Complex<T>` is a plain pair `{re, im}`, with `+ - * /`, `sqr`, `norm` (the
+squared modulus), `abs`, `arg`, `conj`, `sqrt`, `exp`, `log`, `sin` and `cos`.
+These combine real operations: their parts are accurate, not correctly rounded.

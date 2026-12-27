@@ -5,6 +5,7 @@
 // NVRTC has no standard headers: the fixed width types come from libcu++, and
 // the few std:: functions that limbox calls are the CUDA built-ins.
 #if defined(__CUDACC_RTC__)
+#include <cuda/std/cmath>  // NAN and INFINITY
 #include <cuda/std/cstdint>
 using cuda::std::int32_t;
 using cuda::std::int64_t;

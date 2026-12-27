@@ -52,18 +52,26 @@ if(LIMBOX_HAS_CUDA)
     add_test(NAME gpu_vs_mpfr COMMAND test_gpu)
 endif()
 
-# NVRTC and Eigen: needs https://github.com/keckj/eigen-nvrtc.
+# NVRTC: limbox alone, then with https://github.com/keckj/eigen-nvrtc.
 set(LIMBOX_EIGEN_DIR "" CACHE PATH "Root of eigen-nvrtc, to test and build the NVRTC examples")
-if(LIMBOX_HAS_CUDA AND LIMBOX_EIGEN_DIR)
+if(LIMBOX_HAS_CUDA)
     find_package(CUDAToolkit REQUIRED)
     list(GET CUDAToolkit_INCLUDE_DIRS 0 LIMBOX_CUDA_INCLUDE)
-    add_executable(test_nvrtc test_nvrtc.cpp)
-    target_include_directories(test_nvrtc PRIVATE ${PROJECT_SOURCE_DIR}/examples
-        ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES} ${LIMBOX_EIGEN_DIR})
-    target_compile_definitions(test_nvrtc PRIVATE
-        LIMBOX_INCLUDE="${PROJECT_SOURCE_DIR}/include" EIGEN_INCLUDE="${LIMBOX_EIGEN_DIR}"
-        CUDA_INCLUDE="${LIMBOX_CUDA_INCLUDE}" TEST_INCLUDE="${CMAKE_CURRENT_SOURCE_DIR}")
-    target_link_libraries(test_nvrtc PRIVATE limbox::limbox CUDA::nvrtc CUDA::cuda_driver)
-    set_source_files_properties(test_nvrtc.cpp PROPERTIES COMPILE_OPTIONS "-x;c++")
-    add_test(NAME nvrtc_eigen COMMAND test_nvrtc)
+    function(limbox_nvrtc_test target name)
+        add_executable(${target} ${target}.cpp)
+        target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR}/examples
+            ${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES})
+        target_compile_definitions(${target} PRIVATE
+            LIMBOX_INCLUDE="${PROJECT_SOURCE_DIR}/include"
+            CUDA_INCLUDE="${LIMBOX_CUDA_INCLUDE}" TEST_INCLUDE="${CMAKE_CURRENT_SOURCE_DIR}")
+        target_link_libraries(${target} PRIVATE limbox::limbox CUDA::nvrtc CUDA::cuda_driver)
+        set_source_files_properties(${target}.cpp PROPERTIES COMPILE_OPTIONS "-x;c++")
+        add_test(NAME ${name} COMMAND ${target})
+    endfunction()
+    limbox_nvrtc_test(test_nvrtc_standalone nvrtc_standalone)
+    if(LIMBOX_EIGEN_DIR)
+        limbox_nvrtc_test(test_nvrtc nvrtc_eigen)
+        target_include_directories(test_nvrtc PRIVATE ${LIMBOX_EIGEN_DIR})
+        target_compile_definitions(test_nvrtc PRIVATE EIGEN_INCLUDE="${LIMBOX_EIGEN_DIR}")
+    endif()
 endif()

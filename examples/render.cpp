@@ -26,7 +26,7 @@ void usage() {
         "limbox_render [--fractal name] [--re x] [--im y] [--span w] [--iter n]\n"
         "              [--size WxH] [--ss factor] [--limbs 0|2|3|4|6|8|12|16] [--out file.png]\n"
         "              [--explore target_span] [--seed n] [--deep preset] [--zoom frames]\n"
-        "fractals: mandelbrot newton nova magnet collatz exponential sine tetration mcmullen flower\n"
+        "fractals: mandelbrot newton nova magnet collatz exponential sine tetration mcmullen flower jump mandelbox\n"
         "--zoom writes frames from the whole plane down to the view; --out is then a printf\n"
         "pattern such as zoom/%04d.png.\n"
         "--limbs 0 forces double precision, 2 FloatFloat (48 bits); the default follows the zoom depth.");

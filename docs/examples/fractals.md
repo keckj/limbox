@@ -1,11 +1,14 @@
 # Gallery of fractals
 
+Each image is drawn by [`limbox_render`](viewer.md), for instance
+`./build/examples/limbox_render --deep 5 --size 960x540 --out exp.png`.
+
 Every pixel is iterated at full precision. Deep zoomers for the Mandelbrot set
 usually avoid that with *perturbation theory*; with divisions, exponentials or
 trigonometric functions it becomes delicate or is simply not implemented.
 
 For each formula: the whole set, then a view about 31 orders of magnitude
-deeper, where double precision shows nothing but noise. The coordinates are in
+deeper, past the reach of double precision. The coordinates are in
 [`examples/presets.hpp`](https://github.com/keckj/limbox/blob/main/examples/presets.hpp).
 
 ## Mandelbrot
@@ -64,7 +67,7 @@ The \(3n + 1\) map on the complex plane:
 
 ## Sine
 
-Julia set of (1 + 0.4i) sin z.
+Julia set of \((1 + 0.4i) \sin z\).
 
 | whole set | 1e-31, `--deep 6` |
 |:-:|:-:|
@@ -72,7 +75,7 @@ Julia set of (1 + 0.4i) sin z.
 
 ## Tetration
 
-The power tower c^c^c^..., iterated as z ← exp(z log c).
+The power tower \(c^{c^{c^{\cdot^{\cdot}}}}\): \(z_{n+1} = e^{z_n \log c}\).
 
 | whole set | 1e-31, `--deep 8` |
 |:-:|:-:|
@@ -80,7 +83,7 @@ The power tower c^c^c^..., iterated as z ← exp(z log c).
 
 ## McMullen
 
-Julia set of z² - 1 / (16 z²).
+Julia set of \(z^2 - 1 / (16 z^2)\).
 
 | whole set | 1e-31, `--deep 9` |
 |:-:|:-:|
@@ -88,7 +91,7 @@ Julia set of z² - 1 / (16 z²).
 
 ## Flower
 
-Newton's method on z^8 + 15 z^4 - 16, one hue per root.
+Newton's method on \(z^8 + 15 z^4 - 16\), one hue per root.
 
 | whole set | 1e-31, `--deep 10` |
 |:-:|:-:|
@@ -99,7 +102,7 @@ Newton's method on z^8 + 15 z^4 - 16, one hue per root.
 A discontinuous map: the sign of \(\mathrm{Re}\, z\) moves the point before it
 is squared, which tears the set along straight cuts, at every scale.
 
-\[ z_{n+1} = \left( z_n - \operatorname{sign}(\mathrm{Re}\, z_n) \right)^2 + c \]
+\[ z_0 = 0, \qquad z_{n+1} = \begin{cases} (z_n + 1)^2 + c & \mathrm{Re}\, z_n < 0, \\ (z_n - 1)^2 + c & \mathrm{Re}\, z_n \ge 0. \end{cases} \]
 
 | whole set | 1e-31, `--deep 11` |
 |:-:|:-:|

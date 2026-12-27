@@ -6,6 +6,7 @@
 Each chart is written twice in docs/media, for the light and the dark theme.
 """
 import csv
+import math
 import pathlib
 
 import matplotlib
@@ -125,18 +126,23 @@ def floatfloat(theme, mode):
 
 def lorenz(theme, mode):
     rows = read("lorenz.csv")
+    bits = [int(r["label"].split("(")[1].split()[0]) for r in rows]
     times = [float(r["t"]) for r in rows]
-    fig, ax = plt.subplots(figsize=(8, 2.6), layout="constrained")
-    ax.barh(range(len(rows)), times, height=0.6, color=theme["blue"])
-    for y, t in enumerate(times):
-        # The last one had not diverged when the run ended.
-        text = f"beyond t = {t:g}" if y == len(rows) - 1 else f"t = {t:g}"
-        ax.annotate(text, (t, y), xytext=(5, 0), textcoords="offset points", va="center", fontsize=9)
-    ax.set_yticks(range(len(rows)), [r["label"] for r in rows])
-    ax.invert_yaxis()
-    ax.set_xlim(0, 165)
-    ax.set_xlabel("time until the trajectory is off by 1")
-    ax.grid(axis="y", visible=False)
+    fig, ax = plt.subplots(figsize=(8, 3.6), layout="constrained")
+    # A rounding error of 2^-p grows like exp(0.9 t).
+    ax.plot([40, 200], [p * math.log(2) / 0.9 for p in (40, 200)], color=theme["muted"], lw=1.5, ls="--",
+            label=r"$p\,\ln 2 / 0.9$")
+    ax.plot(bits[:-1], times[:-1], "o-", color=theme["blue"], lw=2, ms=8, label="measured")
+    # The last one had not diverged when the run ended.
+    ax.plot(bits[-1], times[-1], "^", color=theme["blue"], ms=9, label="beyond the end of the run")
+    for p, t, row in zip(bits, times, rows):
+        name = row["label"].split(" (")[0]
+        below = name == "FloatFloat"
+        ax.annotate(name, (p, t), xytext=(6, -12 if below else -4), textcoords="offset points", fontsize=9)
+    ax.set_xlim(40, 215)
+    ax.set_xlabel("bits of precision")
+    ax.set_ylabel("time within 1 of the reference")
+    ax.legend(loc="upper left")
     save(fig, "lorenz_horizon", mode)
 
 

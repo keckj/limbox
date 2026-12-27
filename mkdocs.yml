@@ -54,26 +54,30 @@ nav:
   - Home: index.md
   - Getting started: getting-started.md
   - User guide:
-      - Numbers and rounding: guide/numbers.md
-      - Accuracy and limits: guide/accuracy.md
-      - On the GPU: guide/gpu.md
-      - Complex numbers: guide/complex.md
+      - Choosing a precision: guide/numbers.md
+      - Writing CUDA kernels: guide/gpu.md
+      - Accuracy and rounding: guide/accuracy.md
       - FloatFloat, 48 bits: guide/floatfloat.md
-      - Decimal input and output: guide/io.md
+      - Complex numbers: guide/complex.md
       - Eigen and NVRTC: guide/eigen.md
+  - API reference: api.md
+  - Performance: performance.md
   - Examples:
       - Overview: examples.md
+      - Numerical computations:
+          - Cancellation and ill-conditioning: examples/pitfalls.md
+          - Lorenz trajectories: examples/lorenz.md
       - Fractals:
+          - Ray marching in 3D: examples/raymarch.md
           - Gallery: examples/fractals.md
           - Zoom videos: examples/zooms.md
-          - Ray marching in 3D: examples/raymarch.md
-          - Interactive viewer: examples/viewer.md
-      - When double fails:
-          - Completely wrong results: examples/pitfalls.md
-          - Chaotic trajectories: examples/lorenz.md
-      - With Eigen:
+          - Rendering and viewing: examples/viewer.md
+      - Linear algebra:
           - Pseudospectra: examples/pseudospectra.md
-          - Four more: examples/eigen.md
-  - Performance: performance.md
-  - API reference: api.md
-  - Changelog: changelog.md
+          - Wilkinson's polynomial: examples/wilkinson.md
+          - Newton systems: examples/newton.md
+          - Lyapunov exponents: examples/lyapunov.md
+          - Triple pendulum: examples/pendulum.md
+  - Development:
+      - Building and testing: development.md
+      - Changelog: changelog.md

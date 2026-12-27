@@ -315,6 +315,30 @@ bool locate(Scene& scene, double eps) {
     return trace(scene, eye, dir, eps);
 }
 
+// Newton iteration for a point c of the equator plane whose orbit under
+// z^8 + c becomes periodic after k steps, with period p. The bulb is stretched
+// equally in all directions there, and looks alike at every scale around c.
+bool preperiodic(Scene& scene, int k, int p, double re, double im) {
+    using C = limbox::Complex<Fine>;
+    C c{Fine(re), Fine(im)};
+    for (int step = 0; step < 40; ++step) {
+        C z{Fine(0.0), Fine(0.0)}, d = z, zk = z, dk = z;
+        for (int i = 1; i <= k + p; ++i) {
+            const C z2 = z * z, z4 = z2 * z2, z7 = z4 * z2 * z;
+            d = C{Fine(8.0), Fine(0.0)} * z7 * d + C{Fine(1.0), Fine(0.0)};
+            z = z7 * z + c;
+            if (i == k) {
+                zk = z;
+                dk = d;
+            }
+        }
+        c = c - (z - zk) / (d - dk);
+    }
+    scene.target = {c.re, c.im, Fine(0.0)};
+    look(scene, (-1.0) * normalize(scene.from));
+    return std::isfinite(limbox::to_double(c.re));
+}
+
 constexpr double field = 0.9;  // width of the screen at unit distance
 
 std::vector<std::uint32_t> render(const Scene& scene, double distance, int limbs, int width,
@@ -449,9 +473,11 @@ void explore(Scene& scene, double depth, unsigned seed) {
 const char* usage =
     "limbox_raymarch [--object box|bulb] [--depth d] [--limbs 0|4|6] [--size WxH]\n"
     "                [--ss factor] [--aim x,y] [--from x,y,z] [--zoom frames]\n"
-    "                [--explore seed] [--out file.png]\n"
+    "                [--explore seed] [--point k,p,re,im] [--out file.png]\n"
     "--depth is the distance from the camera to the surface, --limbs 0 is double.\n"
     "--explore zooms towards rough places instead of the ray given by --aim.\n"
+    "--point zooms on the point of the bulb equator near re + im i whose orbit is\n"
+    "preperiodic: k steps, then a cycle of length p.\n"
     "--zoom writes that many frames from the whole object down to --depth; --out is\n"
     "then a pattern such as zoom/%04d.png.";
 
@@ -462,6 +488,8 @@ int main(int argc, char** argv) {
     double depth = 1e-20;
     int limbs = 4, width = 1280, height = 720, ss = 2, frames = 0, seed = -1;
     std::string out = "raymarch.png";
+    int k = 0, p = 0;
+    double re = 0, im = 0;
     for (int i = 1; i < argc; i += 2) {
         const std::string a = argv[i];
         const char* v = i + 1 < argc ? argv[i + 1] : nullptr;
@@ -474,6 +502,8 @@ int main(int argc, char** argv) {
         else if (ok && a == "--aim") ok = std::sscanf(v, "%lf,%lf", &scene.aim_x, &scene.aim_y) == 2;
         else if (ok && a == "--from")
             ok = std::sscanf(v, "%lf,%lf,%lf", &scene.from.x, &scene.from.y, &scene.from.z) == 3;
+        else if (ok && a == "--point")
+            ok = std::sscanf(v, "%d,%d,%lf,%lf", &k, &p, &re, &im) == 4;
         else if (ok && a == "--explore") seed = std::atoi(v);
         else if (ok && a == "--zoom") frames = std::atoi(v);
         else if (ok && a == "--out") out = v;
@@ -489,7 +519,9 @@ int main(int argc, char** argv) {
     }
 
     // An explored path starts shallow and refines the point on its way down.
-    if (!locate(scene, seed < 0 ? depth * 1e-5 : 1e-6)) {
+    if (p > 0) {
+        preperiodic(scene, k, p, re, im);
+    } else if (!locate(scene, seed < 0 ? depth * 1e-5 : 1e-6)) {
         std::fprintf(stderr, "the ray misses the surface: try another --aim\n");
         return 1;
     }

@@ -9,7 +9,7 @@ the text of the corresponding
 ### Added
 
 - `limbox/eigen.hpp`: `limbox::Float<N>` as an Eigen scalar.
-- limbox compiles under NVRTC.
+- limbox compiles under NVRTC, on its own or with Eigen.
 - 3D example: the Mandelbox and the Mandelbulb ray marched in multiprecision.
 - Two more fractals: a discontinuous map and the Mandelbox slice.
 - Pseudospectra example, with Eigen compiled at run time.
@@ -22,8 +22,8 @@ the text of the corresponding
 
 ### Fixed
 
-- 41 entries of the exponential table were one unit of their last limb (at least
-  2^-1088) below the truncated value. No wrong result is known from it.
+- Corrected 41 entries of the exponential table that were one unit of their last
+  limb (at least 2^-1088) below the intended truncated value.
 
 ## 1.1.0 (2026-12-26)
 
