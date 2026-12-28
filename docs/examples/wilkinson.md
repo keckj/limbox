@@ -14,11 +14,12 @@ takes \(\varepsilon\) from \(10^{-32}\) to \(10^{-12}\), `double` on the left an
 <source src="../../media/wilkinson.mp4" type="video/mp4">
 </video>
 
-While \(\varepsilon\) is below the rounding of doubles, \(1.1 \times 10^{-16}\),
-the perturbation does not exist on the left: all the samples give the same
-roots, and they are wrong, on a closed curve of the complex plane. On the right
-the roots sit on the integers, then spread as \(\varepsilon\) grows. Once the
-perturbation is larger than the rounding, the two sides agree.
+Below the rounding of doubles, \(1.1 \times 10^{-16}\), the perturbation vanishes
+in `double`: the samples are identical and the left side draws the 30 roots of
+the rounded polynomial, a closed curve of the complex plane. The still picture
+is at \(\varepsilon = 10^{-22}\), where that is what the left side shows. On the
+right, `limbox::Float<4>` keeps the small roots on the integers, while the middle
+ones fan out into short spikes.
 
 ## Run it
 
