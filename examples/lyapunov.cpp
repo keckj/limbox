@@ -1,6 +1,8 @@
 // The smallest of three Lyapunov exponents, over the parameters (a, b). The
 // plain product of the Jacobians loses it in double (left) and keeps it with
 // limbox::Float<4> (middle). Right: the reference, a QR at every step (double).
+// Last two: the error of each plain product against its reference, on a log
+// scale from 1e-14 (black) to 1 (bright).
 //
 //   limbox_lyapunov [size] [out.png] [steps]
 // SPDX-License-Identifier: MIT
@@ -44,7 +46,14 @@ int main(int argc, char** argv) {
     const char* names[2] = {"double", "limbox::Float<4>"};
     for (int side = 0; side < 2; ++side) {
         int wrong = 0;
-        for (int i = 0; i < size * size; ++i) wrong += !(std::fabs(data[side][3 * i + 2] - data[side + 2][3 * i + 2]) < 0.05f);
+        std::vector<std::uint32_t> error(size * size);
+        for (int i = 0; i < size * size; ++i) {
+            const float e = std::fabs(data[side][3 * i + 2] - data[side + 2][3 * i + 2]);
+            wrong += !(e < 0.05f);
+            const float t = std::min(1.f, std::max(0.f, (std::log10(std::max(e, 1e-14f)) + 14.f) / 14.f));
+            error[i] = rtc::rgb(40 + 215 * t, 20 + 180 * t * t, 20 + 60 * t);
+        }
+        images.push_back(error);
         std::printf("%-18s smallest exponent off by more than 0.05 on %.1f %% of the pixels\n", names[side],
                     100.0 * wrong / (size * size));
     }

@@ -5,11 +5,13 @@ angle. The kernel integrates the motion with RK4, solving the \(3 \times 3\) mas
 matrix with `ldlt`, and keeps the time of the first flip. Dark pixels do not flip
 within the 30 simulated seconds.
 
-![Flip times, double on the left and Float<3> on the right](../media/pendulum.jpg)
+![Flip times in double, flip times in Float<3>, and in pink the pixels where they differ](../media/pendulum.jpg)
 
-Between `double` and `Float<3>`, the time of the first flip, counted in steps of
-\(1/128\) s, differs on 0.02 % of the pixels: chaotic as the system is, this
-quantity barely depends on the precision over 30 s.
+The two maps look the same: the time of the first flip, counted in steps of
+\(1/128\) s, differs between `double` (left) and `Float<3>` (middle) on 0.02 % of
+the pixels only. The right panel shows those pixels in pink, grown by a few
+pixels so that they can be seen. Over 30 s this quantity barely depends on the
+precision.
 
 ## Run it
 

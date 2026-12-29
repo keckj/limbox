@@ -12,10 +12,14 @@ level line every 0.25: the plain product in `double` (left), the plain product i
 `limbox::Float<4>` (middle), and the reference in `double` with an
 `Eigen::HouseholderQR` at every step (right).
 
-![Smallest Lyapunov exponent: plain double, plain Float<4>, reference](../media/lyapunov.jpg)
+![Smallest Lyapunov exponent: plain double, plain Float<4>, reference, and the error of each plain product](../media/lyapunov.jpg)
 
-The program compares each plain product with the factored reference of the same
-precision, and counts the pixels where the smallest exponent is off by more than
+The two last panels show the error of each plain product against its reference,
+on a log scale from \(10^{-14}\) (dark) to 1 (bright). The error of `double` is
+bright everywhere: the speckle in its left panel is the whole of the error. The
+error of `limbox::Float<4>` stays dark: its middle panel matches the reference.
+
+The program counts the pixels where the smallest exponent is off by more than
 0.05: 100.0 % of them in `double`, 0.0 % in `Float<4>`. More steps move the limit:
 the plain product fails in `Float<4>` too once the orbit is long enough.
 
