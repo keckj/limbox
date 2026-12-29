@@ -4,7 +4,7 @@ Versions follow [semantic versioning](https://semver.org/). Each section is also
 the text of the corresponding
 [GitHub release](https://github.com/keckj/limbox/releases).
 
-## Unreleased
+## 1.2.0 (2026-12-29)
 
 ### Added
 

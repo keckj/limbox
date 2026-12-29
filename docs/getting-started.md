@@ -10,7 +10,7 @@ cd limbox
 ```
 
 This is the `main` branch, which these pages describe. For the last release, add
-`--branch v1.1.0`: it has no Eigen or NVRTC support and fewer examples.
+`--branch v1.2.0`.
 
 The commands below run from the root of the repository.
 
@@ -75,7 +75,7 @@ set(CMAKE_CUDA_STANDARD 17)
 include(FetchContent)
 FetchContent_Declare(limbox
     GIT_REPOSITORY https://github.com/keckj/limbox.git
-    GIT_TAG main)  # or v1.1.0
+    GIT_TAG main)  # or v1.2.0
 FetchContent_MakeAvailable(limbox)
 
 add_executable(my_app main.cu)

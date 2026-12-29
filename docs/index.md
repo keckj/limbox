@@ -46,5 +46,5 @@ units are slow.
 - [Performance at each precision](performance.md)
 
 !!! note "Development version"
-    These pages describe the `main` branch. Eigen integration, NVRTC support and
-    the latest GPU examples are not in the current release, v1.1.0.
+    These pages describe the `main` branch, which may have changes since the
+    last release, v1.2.0.
