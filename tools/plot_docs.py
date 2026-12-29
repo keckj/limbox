@@ -154,7 +154,7 @@ def pseudospectrum(theme, mode):
             label="reference, 120 digits")
     ax.plot(r, [float(p["float4"]) for p in rows], color=theme["blue"], lw=2, label="Float<4>")
     ax.plot(r, [float(p["double"]) for p in rows], color=theme["orange"], lw=2, label="double")
-    ax.set_ylim(-50, 1)
+    ax.set_ylim(-90, 1)
     ax.set_xlabel("|z|")
     ax.set_ylabel(r"$\log_{10}\,\sigma_{\min}(zI - A)$")
     ax.legend(loc="lower right")

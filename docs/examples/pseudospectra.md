@@ -9,7 +9,7 @@ goes down to \(10^{-22}\), but only as rounding noise. `limbox::Float<4>` reache
 ![log10 of the smallest singular value against |z|, in double, Float<4> and reference](../media/pseudospectrum_curve_dark.svg#only-dark)
 
 This is \(\log_{10} \sigma_{\min}(zI - A)\) along a radius, for \(T\) the Jordan
-block; the reference has 120 digits and goes on below the frame.
+block; the reference has 120 digits and reaches 1e-82 at the smallest radius.
 [The numbers](../data/pseudospectrum.csv).
 
 ## The problem
